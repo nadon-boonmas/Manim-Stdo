@@ -16,6 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     texlive-latex-extra \
     texlive-fonts-recommended \
     dvisvgm \
+    fontconfig \
+    fonts-noto-core \
+    fonts-thai-tlwg \
+    && fc-cache -fv \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user (UID 1000 for Hugging Face Spaces & container compatibility)

@@ -1,17 +1,21 @@
 import { useEffect, useRef } from "react";
 import { Terminal, Trash2 } from "lucide-react";
+import { TRANSLATIONS, type Language } from "../i18n/translations";
 
 interface ConsolePanelProps {
   logs: string;
   errorMessage: string | null;
+  lang: Language;
   onClear: () => void;
 }
 
 export function ConsolePanel({
   logs,
   errorMessage,
+  lang,
   onClear,
 }: ConsolePanelProps) {
+  const t = TRANSLATIONS[lang];
   const logBoxRef = useRef<HTMLPreElement | null>(null);
 
   useEffect(() => {
@@ -26,17 +30,17 @@ export function ConsolePanel({
       <div className="panel-header">
         <div className="panel-title">
           <Terminal size={16} className="accent-icon" />
-          <span>Console</span>
+          <span>{t.consoleTitle}</span>
         </div>
         {(logs || errorMessage) && (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onClear}
-            title="Clear console"
+            title={t.clearConsole}
           >
             <Trash2 size={14} />
-            <span>Clear</span>
+            <span>{t.clearConsole}</span>
           </button>
         )}
       </div>
@@ -48,7 +52,7 @@ export function ConsolePanel({
       )}
 
       <pre ref={logBoxRef} className="console-output">
-        {logs || "Console output will appear here when you run a render..."}
+        {logs || t.consolePlaceholder}
       </pre>
     </section>
   );

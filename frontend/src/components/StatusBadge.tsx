@@ -5,31 +5,33 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { TRANSLATIONS, type Language } from "../i18n/translations";
 import type { UiStatus } from "../types/render";
 
 interface StatusBadgeProps {
   status: UiStatus;
+  lang: Language;
   queuePosition?: number;
   elapsedSeconds?: number | null;
 }
 
-const STATUS_META: Record<
-  UiStatus,
-  { label: string; className: string }
-> = {
-  ready: { label: "Ready", className: "status-ready" },
-  queued: { label: "Queued", className: "status-queued" },
-  rendering: { label: "Rendering", className: "status-rendering" },
-  completed: { label: "Completed", className: "status-completed" },
-  failed: { label: "Failed", className: "status-failed" },
-};
-
 export function StatusBadge({
   status,
+  lang,
   queuePosition,
   elapsedSeconds,
 }: StatusBadgeProps) {
-  const meta = STATUS_META[status];
+  const t = TRANSLATIONS[lang];
+
+  const statusMeta: Record<UiStatus, { label: string; className: string }> = {
+    ready: { label: t.statusReady, className: "status-ready" },
+    queued: { label: t.statusQueued, className: "status-queued" },
+    rendering: { label: t.statusRendering, className: "status-rendering" },
+    completed: { label: t.statusCompleted, className: "status-completed" },
+    failed: { label: t.statusFailed, className: "status-failed" },
+  };
+
+  const meta = statusMeta[status];
 
   const renderIcon = () => {
     switch (status) {

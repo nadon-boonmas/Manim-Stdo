@@ -2,10 +2,22 @@ import logging
 import re
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from .auth import (
+    AuthConfigResponse,
+    AuthSessionResponse,
+    DevLoginRequest,
+    GoogleLoginRequest,
+    UserProfile,
+    clear_session_cookie,
+    create_session,
+    get_current_user,
+    set_session_cookie,
+    verify_google_credential,
+)
 from .config import get_settings
 from .job_manager import JobManager, PayloadTooLargeError, QueueFullError
 from .models import CancelResponse, JobStatusResponse, RenderCreateResponse, RenderRequest
@@ -36,13 +48,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+if settings.cors_origins.strip() == "*":
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=".*",
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
 
 
 def _validate_job_id(job_id: str) -> None:
@@ -63,12 +84,79 @@ async def health_check() -> dict:
     }
 
 
+@app.get("/api/auth/config", response_model=AuthConfigResponse)
+async def auth_config() -> AuthConfigResponse:
+    return AuthConfigResponse(
+        google_client_id=settings.google_client_id.strip(),
+        dev_bypass_enabled=bool(settings.auth_dev_bypass and not settings.google_client_id.strip()),
+        remember_days=settings.auth_remember_days,
+    )
+
+
+@app.post("/api/auth/google", response_model=AuthSessionResponse)
+async def google_login(
+    payload: GoogleLoginRequest,
+    response: Response,
+) -> AuthSessionResponse:
+    user_info = verify_google_credential(
+        payload.credential,
+        settings.google_client_id.strip(),
+    )
+    token, profile, cookie_max_age = create_session(
+        user_info=user_info,
+        remember_me=payload.remember_me,
+        settings=settings,
+    )
+    set_session_cookie(response, token, cookie_max_age, settings)
+    return AuthSessionResponse(user=profile, token=token)
+
+
+@app.post("/api/auth/dev-login", response_model=AuthSessionResponse)
+async def dev_login(
+    payload: DevLoginRequest,
+    response: Response,
+) -> AuthSessionResponse:
+    if settings.google_client_id.strip() or not settings.auth_dev_bypass:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dev login bypass is disabled.",
+        )
+    user_info = {
+        "sub": "dev-local-user",
+        "email": "dev@manim-studio.local",
+        "name": "Developer (Local Test)",
+        "picture": None,
+        "is_dev_user": True,
+    }
+    token, profile, cookie_max_age = create_session(
+        user_info=user_info,
+        remember_me=payload.remember_me,
+        settings=settings,
+    )
+    set_session_cookie(response, token, cookie_max_age, settings)
+    return AuthSessionResponse(user=profile, token=token)
+
+
+@app.get("/api/auth/me", response_model=UserProfile)
+async def auth_me(current_user: UserProfile = Depends(get_current_user)) -> UserProfile:
+    return current_user
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(response: Response) -> dict:
+    clear_session_cookie(response, settings)
+    return {"status": "ok"}
+
+
 @app.post(
     "/api/render",
     response_model=RenderCreateResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
-async def create_render_job(payload: RenderRequest) -> RenderCreateResponse:
+async def create_render_job(
+    payload: RenderRequest,
+    _user: UserProfile = Depends(get_current_user),
+) -> RenderCreateResponse:
     if not payload.code.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -107,7 +195,10 @@ async def create_render_job(payload: RenderRequest) -> RenderCreateResponse:
 
 
 @app.get("/api/render/{job_id}", response_model=JobStatusResponse)
-async def get_render_status(job_id: str) -> JobStatusResponse:
+async def get_render_status(
+    job_id: str,
+    _user: UserProfile = Depends(get_current_user),
+) -> JobStatusResponse:
     _validate_job_id(job_id)
     job_status = job_manager.get_job_status(job_id)
     if job_status is None:
@@ -119,7 +210,10 @@ async def get_render_status(job_id: str) -> JobStatusResponse:
 
 
 @app.get("/api/render/{job_id}/video")
-async def get_render_video(job_id: str) -> FileResponse:
+async def get_render_video(
+    job_id: str,
+    _user: UserProfile = Depends(get_current_user),
+) -> FileResponse:
     _validate_job_id(job_id)
     job_status = job_manager.get_job_status(job_id)
     if job_status is None:
@@ -147,7 +241,10 @@ async def get_render_video(job_id: str) -> FileResponse:
 
 
 @app.delete("/api/render/{job_id}", response_model=CancelResponse)
-async def cancel_render_job(job_id: str) -> CancelResponse:
+async def cancel_render_job(
+    job_id: str,
+    _user: UserProfile = Depends(get_current_user),
+) -> CancelResponse:
     _validate_job_id(job_id)
     deleted = job_manager.cancel_and_delete_job(job_id)
     if not deleted:

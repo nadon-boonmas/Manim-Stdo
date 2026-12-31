@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: str = "*"
 
+    # Authentication (Google OAuth + 3-day Remember Me)
+    google_client_id: str = ""
+    auth_secret_key: str = ""
+    auth_cookie_name: str = "manim_studio_session"
+    auth_remember_days: int = 3
+    auth_session_hours: int = 12
+    auth_cookie_secure: bool = False
+    auth_dev_bypass: bool = True
+
     @property
     def cors_origin_list(self) -> list[str]:
         raw = self.cors_origins.strip()

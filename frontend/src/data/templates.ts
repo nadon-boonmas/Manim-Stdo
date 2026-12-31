@@ -1,13 +1,45 @@
 export interface CodeTemplate {
   id: string;
-  label: string;
+  labelTh: string;
+  labelEn: string;
   code: string;
 }
 
 export const CODE_TEMPLATES: CodeTemplate[] = [
   {
+    id: "thai-text",
+    labelTh: "ข้อความไทย & สมการ",
+    labelEn: "Thai Text & Formula",
+    code: `from manim import *
+
+class ThaiIntroScene(Scene):
+    def construct(self):
+        title = Text(
+            "สวัสดี Manim ภาษาไทย!",
+            font="Noto Sans Thai",
+            font_size=42,
+            color=GREEN_B,
+        ).to_edge(UP, buff=0.8)
+
+        formula = MathTex(r"a^2 + b^2 = c^2", font_size=64)
+        caption = Text(
+            "ทฤษฎีบทพีทาโกรัส",
+            font="Noto Sans Thai",
+            font_size=28,
+            color=TEAL_A,
+        ).next_to(formula, DOWN, buff=0.5)
+
+        self.play(Write(title))
+        self.play(Write(formula))
+        self.play(FadeIn(caption, shift=UP * 0.2))
+        self.play(Indicate(formula, color=GREEN))
+        self.wait(1.5)
+`,
+  },
+  {
     id: "basic-2d",
-    label: "2D Basic",
+    labelTh: "เรขาคณิต 2D พื้นฐาน",
+    labelEn: "2D Basic",
     code: `from manim import *
 
 class CreateCircleAndSquare(Scene):
@@ -25,7 +57,8 @@ class CreateCircleAndSquare(Scene):
   },
   {
     id: "mathtex",
-    label: "MathTex Formula",
+    labelTh: "สมการคณิตศาสตร์ (MathTex)",
+    labelEn: "MathTex Formula",
     code: `from manim import *
 
 class EulerIdentity(Scene):
@@ -43,7 +76,8 @@ class EulerIdentity(Scene):
   },
   {
     id: "3d-surface",
-    label: "3D Surface",
+    labelTh: "พื้นผิว 3 มิติ (3D Surface)",
+    labelEn: "3D Surface",
     code: `from manim import *
 
 class WaveSurface3D(ThreeDScene):

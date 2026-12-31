@@ -1,4 +1,9 @@
 import type {
+  AuthConfig,
+  AuthSessionResponse,
+  UserProfile,
+} from "../types/auth";
+import type {
   CancelResponse,
   JobStatusResponse,
   RenderCreateResponse,
@@ -9,6 +14,9 @@ const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:8000";
 
 export const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, "");
+
+const TOKEN_STORAGE_KEY = "manim_studio_auth_token";
+const TOKEN_EXPIRES_KEY = "manim_studio_auth_expires_at";
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -22,6 +30,55 @@ export class ApiError extends Error {
   }
 }
 
+export function saveClientToken(
+  token: string,
+  rememberMe: boolean,
+  expiresAt: string
+): void {
+  clearClientToken();
+  if (rememberMe) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(TOKEN_EXPIRES_KEY, expiresAt);
+  } else {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    sessionStorage.setItem(TOKEN_EXPIRES_KEY, expiresAt);
+  }
+}
+
+export function clearClientToken(): void {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(TOKEN_EXPIRES_KEY);
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(TOKEN_EXPIRES_KEY);
+}
+
+export function getClientToken(): string | null {
+  const checkStorage = (storage: Storage): string | null => {
+    const token = storage.getItem(TOKEN_STORAGE_KEY);
+    const expiresAt = storage.getItem(TOKEN_EXPIRES_KEY);
+    if (!token) return null;
+    if (expiresAt) {
+      const expMs = Date.parse(expiresAt);
+      if (!Number.isNaN(expMs) && Date.now() > expMs) {
+        storage.removeItem(TOKEN_STORAGE_KEY);
+        storage.removeItem(TOKEN_EXPIRES_KEY);
+        return null;
+      }
+    }
+    return token;
+  };
+
+  return checkStorage(sessionStorage) || checkStorage(localStorage);
+}
+
+function buildAuthHeaders(extra?: HeadersInit): HeadersInit {
+  const token = getClientToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(extra ?? {}),
+  };
+}
+
 async function requestJson<T>(
   path: string,
   options?: RequestInit
@@ -31,10 +88,11 @@ async function requestJson<T>(
   try {
     response = await fetch(url, {
       ...options,
-      headers: {
+      credentials: "include",
+      headers: buildAuthHeaders({
         "Content-Type": "application/json",
         ...(options?.headers ?? {}),
-      },
+      }),
     });
   } catch {
     throw new ApiError(
@@ -65,6 +123,47 @@ async function requestJson<T>(
   return data as T;
 }
 
+export async function getAuthConfig(): Promise<AuthConfig> {
+  return requestJson<AuthConfig>("/api/auth/config", { method: "GET" });
+}
+
+export async function loginWithGoogle(
+  credential: string,
+  rememberMe: boolean
+): Promise<AuthSessionResponse> {
+  const res = await requestJson<AuthSessionResponse>("/api/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ credential, remember_me: rememberMe }),
+  });
+  saveClientToken(res.token, res.user.remember_me, res.user.expires_at);
+  return res;
+}
+
+export async function loginWithDevBypass(
+  rememberMe: boolean
+): Promise<AuthSessionResponse> {
+  const res = await requestJson<AuthSessionResponse>("/api/auth/dev-login", {
+    method: "POST",
+    body: JSON.stringify({ remember_me: rememberMe }),
+  });
+  saveClientToken(res.token, res.user.remember_me, res.user.expires_at);
+  return res;
+}
+
+export async function getCurrentUser(): Promise<UserProfile> {
+  return requestJson<UserProfile>("/api/auth/me", { method: "GET" });
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await requestJson<{ status: string }>("/api/auth/logout", {
+      method: "POST",
+    });
+  } finally {
+    clearClientToken();
+  }
+}
+
 export async function createRenderJob(
   payload: RenderRequest
 ): Promise<RenderCreateResponse> {
@@ -92,4 +191,18 @@ export async function cancelRenderJob(jobId: string): Promise<CancelResponse> {
 
 export function getVideoStreamUrl(jobId: string): string {
   return `${API_BASE_URL}/api/render/${encodeURIComponent(jobId)}/video`;
+}
+
+export async function fetchAuthenticatedVideoBlob(
+  videoUrl: string
+): Promise<Blob> {
+  const res = await fetch(videoUrl, {
+    method: "GET",
+    credentials: "include",
+    headers: buildAuthHeaders(),
+  });
+  if (!res.ok) {
+    throw new ApiError(`Video file unavailable (HTTP ${res.status})`, res.status);
+  }
+  return res.blob();
 }
