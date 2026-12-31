@@ -1,0 +1,43 @@
+.editor-with-commands {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.editor-with-commands .code-editor-host {
+  flex: 1;
+  min-height: 0;
+}
+.cmd-row {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid #1b2821;
+  background: #0c110e;
+}
+.cmd-btn {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #25382d;
+  border-radius: 6px;
+  background: transparent;
+  color: #cfe3d8;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cmd-row-insert .cmd-btn {
+  background: #121c16;
+}
+.cmd-btn:hover:not(:disabled),
+.cmd-btn:focus-visible {
+  border-color: #10b981;
+}
+.cmd-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
