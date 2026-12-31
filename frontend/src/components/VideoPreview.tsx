@@ -10,6 +10,7 @@ interface VideoPreviewProps {
   status: UiStatus;
   errorMessage: string | null;
   lang: Language;
+  onVideoBlobLoaded?: (blob: Blob) => void;
 }
 
 export function VideoPreview({
@@ -18,6 +19,7 @@ export function VideoPreview({
   status,
   errorMessage,
   lang,
+  onVideoBlobLoaded,
 }: VideoPreviewProps) {
   const t = TRANSLATIONS[lang];
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
@@ -27,10 +29,17 @@ export function VideoPreview({
 
   useEffect(() => {
     let active = true;
-    let objectUrl: string | null = null;
+    let createdObjectUrl: string | null = null;
 
     if (!videoUrl || status !== "completed") {
       setVideoBlobUrl(null);
+      setVideoLoadError(null);
+      setVideoLoading(false);
+      return;
+    }
+
+    if (videoUrl.startsWith("blob:")) {
+      setVideoBlobUrl(videoUrl);
       setVideoLoadError(null);
       setVideoLoading(false);
       return;
@@ -42,8 +51,9 @@ export function VideoPreview({
     fetchAuthenticatedVideoBlob(videoUrl)
       .then((blob) => {
         if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setVideoBlobUrl(objectUrl);
+        onVideoBlobLoaded?.(blob);
+        createdObjectUrl = URL.createObjectURL(blob);
+        setVideoBlobUrl(createdObjectUrl);
       })
       .catch((err) => {
         if (!active) return;
@@ -57,26 +67,34 @@ export function VideoPreview({
 
     return () => {
       active = false;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
+      if (createdObjectUrl) {
+        URL.revokeObjectURL(createdObjectUrl);
       }
     };
-  }, [videoUrl, status, t.videoLoadError]);
+  }, [videoUrl, status, t.videoLoadError, onVideoBlobLoaded]);
 
   const handleDownload = async () => {
-    if (!videoUrl) return;
+    if (!videoUrl && !videoBlobUrl) return;
     setDownloading(true);
     setVideoLoadError(null);
     try {
-      const blob = await fetchAuthenticatedVideoBlob(videoUrl);
-      const objectUrl = URL.createObjectURL(blob);
+      let downloadHref = videoBlobUrl;
+      let shouldRevoke = false;
+      if (!downloadHref && videoUrl) {
+        const blob = await fetchAuthenticatedVideoBlob(videoUrl);
+        downloadHref = URL.createObjectURL(blob);
+        shouldRevoke = true;
+      }
+      if (!downloadHref) return;
       const anchor = document.createElement("a");
-      anchor.href = objectUrl;
+      anchor.href = downloadHref;
       anchor.download = `${sceneName || "manim_render"}.mp4`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
+      if (shouldRevoke) {
+        URL.revokeObjectURL(downloadHref);
+      }
     } catch (err) {
       setVideoLoadError(
         err instanceof Error ? err.message : t.downloadError
@@ -96,7 +114,7 @@ export function VideoPreview({
             <span className="scene-chip">{sceneName}.mp4</span>
           )}
         </div>
-        {videoUrl && status === "completed" && (
+        {(videoUrl || videoBlobUrl) && status === "completed" && (
           <button
             type="button"
             className="btn btn-secondary btn-sm"

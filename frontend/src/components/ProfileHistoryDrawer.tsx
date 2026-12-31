@@ -1,9 +1,13 @@
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
   Code2,
+  Download,
+  Film,
   History,
   Loader2,
+  Play,
   ShieldCheck,
   Trash2,
   X,
@@ -12,6 +16,7 @@ import {
 import { TRANSLATIONS, type Language } from "../i18n/translations";
 import type { UserProfile } from "../types/auth";
 import type { HistoryStatus, RenderHistoryItem } from "../types/history";
+import { getVideoBlob } from "../utils/videoStorage";
 
 interface ProfileHistoryDrawerProps {
   open: boolean;
@@ -20,6 +25,8 @@ interface ProfileHistoryDrawerProps {
   history: RenderHistoryItem[];
   onClose: () => void;
   onLoadCode: (code: string) => void;
+  onPlayVideo: (item: RenderHistoryItem) => Promise<void>;
+  onDownloadVideo: (item: RenderHistoryItem) => Promise<void>;
   onDeleteItem: (id: string) => void;
   onClearAll: () => void;
 }
@@ -31,9 +38,41 @@ export function ProfileHistoryDrawer({
   history,
   onClose,
   onLoadCode,
+  onPlayVideo,
+  onDownloadVideo,
   onDeleteItem,
   onClearAll,
 }: ProfileHistoryDrawerProps) {
+  const [cachedVideoIds, setCachedVideoIds] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    const checkCachedVideos = async () => {
+      const results: Record<string, boolean> = {};
+      await Promise.all(
+        history
+          .filter((item) => item.status === "completed")
+          .map(async (item) => {
+            const blob = await getVideoBlob(user.sub, item.id);
+            results[item.id] = blob !== null;
+          })
+      );
+      if (active) {
+        setCachedVideoIds(results);
+      }
+    };
+
+    void checkCachedVideos();
+    return () => {
+      active = false;
+    };
+  }, [open, history, user.sub]);
+
   if (!open) return null;
 
   const t = TRANSLATIONS[lang];
@@ -174,53 +213,110 @@ export function ProfileHistoryDrawer({
             </div>
           ) : (
             <div className="history-list">
-              {history.map((item) => (
-                <article key={item.id} className="history-card">
-                  <div className="history-card-top">
-                    <div className="history-title-group">
-                      <span className="history-scene-name">
-                        {item.sceneName || "Scene"}
-                      </span>
-                      <span className="history-meta">
-                        {formatDateTime(item.createdAt)} • {item.quality}
-                        {item.elapsedSeconds !== null
-                          ? ` • ${item.elapsedSeconds.toFixed(1)}s`
-                          : ""}
-                      </span>
+              {history.map((item) => {
+                const hasCachedVideo = cachedVideoIds[item.id] === true;
+                const isBusy = busyId === item.id;
+
+                return (
+                  <article key={item.id} className="history-card">
+                    <div className="history-card-top">
+                      <div className="history-title-group">
+                        <span className="history-scene-name">
+                          {item.sceneName || "Scene"}
+                        </span>
+                        <span className="history-meta">
+                          {formatDateTime(item.createdAt)} • {item.quality}
+                          {item.elapsedSeconds !== null
+                            ? ` • ${item.elapsedSeconds.toFixed(1)}s`
+                            : ""}
+                        </span>
+                        {item.status === "completed" && hasCachedVideo && (
+                          <span className="history-video-tag">
+                            <Film size={11} />
+                            <span>{t.videoSavedBadge}</span>
+                          </span>
+                        )}
+                      </div>
+                      {renderStatusPill(item.status)}
                     </div>
-                    {renderStatusPill(item.status)}
-                  </div>
 
-                  <pre className="history-code-preview">
-                    <code>
-                      {item.code.split("\n").slice(0, 4).join("\n")}
-                      {item.code.split("\n").length > 4 ? "\n..." : ""}
-                    </code>
-                  </pre>
+                    <pre className="history-code-preview">
+                      <code>
+                        {item.code.split("\n").slice(0, 4).join("\n")}
+                        {item.code.split("\n").length > 4 ? "\n..." : ""}
+                      </code>
+                    </pre>
 
-                  <div className="history-card-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => onDeleteItem(item.id)}
-                    >
-                      <Trash2 size={13} />
-                      <span>{t.deleteItem}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        onLoadCode(item.code);
-                        onClose();
-                      }}
-                    >
-                      <Code2 size={13} />
-                      <span>{t.loadIntoEditor}</span>
-                    </button>
-                  </div>
-                </article>
-              ))}
+                    <div className="history-card-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => onDeleteItem(item.id)}
+                        disabled={isBusy}
+                      >
+                        <Trash2 size={13} />
+                        <span>{t.deleteItem}</span>
+                      </button>
+
+                      {item.status === "completed" && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyId(item.id);
+                              try {
+                                await onDownloadVideo(item);
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                          >
+                            {isBusy ? (
+                              <Loader2 size={13} className="spin" />
+                            ) : (
+                              <Download size={13} />
+                            )}
+                            <span>{t.downloadMp4}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyId(item.id);
+                              try {
+                                await onPlayVideo(item);
+                                onClose();
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                          >
+                            <Play size={13} />
+                            <span>{t.playVideo}</span>
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={isBusy}
+                        onClick={() => {
+                          onLoadCode(item.code);
+                          onClose();
+                        }}
+                      >
+                        <Code2 size={13} />
+                        <span>{t.loadIntoEditor}</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>

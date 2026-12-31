@@ -988,8 +988,18 @@ body,
   overflow-x: auto;
 }
 
+.history-video-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--accent-green);
+}
+
 .history-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }

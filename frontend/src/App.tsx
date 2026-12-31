@@ -14,6 +14,7 @@ import {
   cancelRenderJob,
   clearClientToken,
   createRenderJob,
+  fetchAuthenticatedVideoBlob,
   getAuthConfig,
   getCurrentUser,
   getRenderStatus,
@@ -38,6 +39,13 @@ import {
   removeRenderHistoryItem,
   upsertRenderHistoryItem,
 } from "./utils/historyStorage";
+import {
+  clearUserVideos,
+  deleteVideoBlob,
+  getVideoBlob,
+  pruneExpiredVideos,
+  saveVideoBlob,
+} from "./utils/videoStorage";
 
 const ACTIVE_JOB_STORAGE_KEY = "manim_studio_active_job_id";
 const LANG_STORAGE_KEY = "manim_studio_lang";
@@ -94,6 +102,16 @@ export function App() {
   qualityRef.current = quality;
   const userRef = useRef(user);
   userRef.current = user;
+  const jobIdRef = useRef(jobId);
+  jobIdRef.current = jobId;
+  const historyBlobUrlRef = useRef<string | null>(null);
+
+  const revokeHistoryBlobUrl = useCallback(() => {
+    if (historyBlobUrlRef.current) {
+      URL.revokeObjectURL(historyBlobUrlRef.current);
+      historyBlobUrlRef.current = null;
+    }
+  }, []);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -233,6 +251,7 @@ export function App() {
       setHistory([]);
       return;
     }
+    void pruneExpiredVideos();
     setHistory(loadRenderHistory(user.sub));
     const savedJobId = localStorage.getItem(ACTIVE_JOB_STORAGE_KEY);
     if (savedJobId) {
@@ -539,6 +558,11 @@ export function App() {
             status={status}
             errorMessage={errorMessage}
             lang={lang}
+            onVideoBlobLoaded={(blob) => {
+              if (userRef.current && jobIdRef.current) {
+                void saveVideoBlob(userRef.current.sub, jobIdRef.current, blob);
+              }
+            }}
           />
           <ConsolePanel
             logs={logs}
@@ -567,8 +591,60 @@ export function App() {
         history={history}
         onClose={() => setProfileOpen(false)}
         onLoadCode={(nextCode) => setCode(nextCode)}
-        onDeleteItem={(id) => setHistory(removeRenderHistoryItem(user.sub, id))}
-        onClearAll={() => setHistory(clearRenderHistory(user.sub))}
+        onPlayVideo={async (item) => {
+          let blob = await getVideoBlob(user.sub, item.id);
+          if (!blob) {
+            try {
+              blob = await fetchAuthenticatedVideoBlob(
+                getVideoStreamUrl(item.id)
+              );
+              await saveVideoBlob(user.sub, item.id, blob);
+            } catch {
+              setStatus("failed");
+              setErrorMessage(t.videoLoadError);
+              setVideoUrl(null);
+              return;
+            }
+          }
+          revokeHistoryBlobUrl();
+          const objUrl = URL.createObjectURL(blob);
+          historyBlobUrlRef.current = objUrl;
+          setSceneName(item.sceneName);
+          setStatus("completed");
+          setErrorMessage(null);
+          setVideoUrl(objUrl);
+        }}
+        onDownloadVideo={async (item) => {
+          let blob = await getVideoBlob(user.sub, item.id);
+          if (!blob) {
+            try {
+              blob = await fetchAuthenticatedVideoBlob(
+                getVideoStreamUrl(item.id)
+              );
+              await saveVideoBlob(user.sub, item.id, blob);
+            } catch {
+              setStatus("failed");
+              setErrorMessage(t.videoLoadError);
+              return;
+            }
+          }
+          const objUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = objUrl;
+          anchor.download = `${item.sceneName || "manim_render"}.mp4`;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          URL.revokeObjectURL(objUrl);
+        }}
+        onDeleteItem={(id) => {
+          void deleteVideoBlob(user.sub, id);
+          setHistory(removeRenderHistoryItem(user.sub, id));
+        }}
+        onClearAll={() => {
+          void clearUserVideos(user.sub);
+          setHistory(clearRenderHistory(user.sub));
+        }}
       />
     </div>
   );
