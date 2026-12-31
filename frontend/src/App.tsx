@@ -24,12 +24,20 @@ import { CodeEditor } from "./components/CodeEditor";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { LoginGate } from "./components/LoginGate";
 import { ManimGuideDrawer } from "./components/ManimGuideDrawer";
+import { ProfileHistoryDrawer } from "./components/ProfileHistoryDrawer";
 import { StatusBadge } from "./components/StatusBadge";
 import { VideoPreview } from "./components/VideoPreview";
 import { CODE_TEMPLATES } from "./data/templates";
 import { TRANSLATIONS, type Language } from "./i18n/translations";
 import type { AuthConfig, UserProfile } from "./types/auth";
+import type { RenderHistoryItem } from "./types/history";
 import type { OutputFormat, QualityPreset, UiStatus } from "./types/render";
+import {
+  clearRenderHistory,
+  loadRenderHistory,
+  removeRenderHistoryItem,
+  upsertRenderHistoryItem,
+} from "./utils/historyStorage";
 
 const ACTIVE_JOB_STORAGE_KEY = "manim_studio_active_job_id";
 const LANG_STORAGE_KEY = "manim_studio_lang";
@@ -66,6 +74,8 @@ export function App() {
   const [quality, setQuality] = useState<QualityPreset>("medium");
   const [outputFormat] = useState<OutputFormat>("mp4");
   const [guideOpen, setGuideOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [history, setHistory] = useState<RenderHistoryItem[]>([]);
 
   const [status, setStatus] = useState<UiStatus>("ready");
   const [jobId, setJobId] = useState<string | null>(null);
@@ -78,6 +88,12 @@ export function App() {
 
   const pollTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
+  const codeRef = useRef(code);
+  codeRef.current = code;
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  const userRef = useRef(user);
+  userRef.current = user;
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -149,6 +165,19 @@ export function App() {
           setErrorMessage(null);
           setVideoUrl(getVideoStreamUrl(job.job_id));
           localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+          if (userRef.current) {
+            setHistory(
+              upsertRenderHistoryItem(userRef.current.sub, {
+                id: job.job_id,
+                sceneName: job.scene_name,
+                code: codeRef.current,
+                quality: qualityRef.current,
+                status: "completed",
+                elapsedSeconds: job.elapsed_seconds,
+                errorMessage: null,
+              })
+            );
+          }
           stopPolling();
           return;
         }
@@ -157,6 +186,19 @@ export function App() {
           setStatus("failed");
           setErrorMessage(job.error || "Manim render failed.");
           localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+          if (userRef.current) {
+            setHistory(
+              upsertRenderHistoryItem(userRef.current.sub, {
+                id: job.job_id,
+                sceneName: job.scene_name,
+                code: codeRef.current,
+                quality: qualityRef.current,
+                status: "failed",
+                elapsedSeconds: job.elapsed_seconds,
+                errorMessage: job.error || "Manim render failed.",
+              })
+            );
+          }
           stopPolling();
           return;
         }
@@ -185,9 +227,13 @@ export function App() {
     [handleUnauthorized, stopPolling, t.unexpectedStatusError]
   );
 
-  // Resume active job after page refresh if authenticated
+  // Load 3-day history & resume active job after page refresh if authenticated
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setHistory([]);
+      return;
+    }
+    setHistory(loadRenderHistory(user.sub));
     const savedJobId = localStorage.getItem(ACTIVE_JOB_STORAGE_KEY);
     if (savedJobId) {
       setJobId(savedJobId);
@@ -225,6 +271,19 @@ export function App() {
       setQueuePosition(created.queue_position);
       localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, created.job_id);
 
+      if (user) {
+        setHistory(
+          upsertRenderHistoryItem(user.sub, {
+            id: created.job_id,
+            sceneName: created.scene_name,
+            code,
+            quality,
+            status: "rendering",
+            elapsedSeconds: null,
+          })
+        );
+      }
+
       void pollJob(created.job_id);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -259,6 +318,18 @@ export function App() {
       setQueuePosition(0);
       setErrorMessage(null);
       setLogs((prev) => `${prev}${t.cancelledLog}`);
+      if (user) {
+        setHistory(
+          upsertRenderHistoryItem(user.sub, {
+            id: targetId,
+            sceneName: sceneName || "Scene",
+            code,
+            quality,
+            status: "cancelled",
+            elapsedSeconds,
+          })
+        );
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         handleUnauthorized();
@@ -408,25 +479,32 @@ export function App() {
           </button>
 
           <div className="user-pill">
-            {user.picture ? (
-              <img
-                src={user.picture}
-                alt={user.name}
-                className="user-avatar"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="user-avatar user-avatar-fallback">
-                {user.name.slice(0, 1).toUpperCase()}
+            <button
+              type="button"
+              className="user-pill-trigger"
+              onClick={() => setProfileOpen(true)}
+              title={t.openProfileHint}
+            >
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt={user.name}
+                  className="user-avatar"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="user-avatar user-avatar-fallback">
+                  {user.name.slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <div className="user-meta">
+                <span className="user-name">{user.name}</span>
+                <span className="user-session-tag">
+                  {user.is_dev_user ? `${t.devBadge} • ` : ""}
+                  {user.remember_me ? t.rememberedBadge : t.sessionBadge}
+                </span>
               </div>
-            )}
-            <div className="user-meta">
-              <span className="user-name">{user.name}</span>
-              <span className="user-session-tag">
-                {user.is_dev_user ? `${t.devBadge} • ` : ""}
-                {user.remember_me ? t.rememberedBadge : t.sessionBadge}
-              </span>
-            </div>
+            </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -480,6 +558,17 @@ export function App() {
         lang={lang}
         onClose={() => setGuideOpen(false)}
         onUseCode={(nextCode) => setCode(nextCode)}
+      />
+
+      <ProfileHistoryDrawer
+        open={profileOpen}
+        user={user}
+        lang={lang}
+        history={history}
+        onClose={() => setProfileOpen(false)}
+        onLoadCode={(nextCode) => setCode(nextCode)}
+        onDeleteItem={(id) => setHistory(removeRenderHistoryItem(user.sub, id))}
+        onClearAll={() => setHistory(clearRenderHistory(user.sub))}
       />
     </div>
   );
