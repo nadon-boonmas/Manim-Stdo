@@ -38,6 +38,7 @@ interface CodeEditorProps {
   value: string;
   onChange: (nextValue: string) => void;
   readOnly?: boolean;
+  accentTheme?: "emerald" | "blue" | "violet" | "amber";
   fontSize?: number;
   fontFamily?: "jetbrains" | "fira" | "system";
   wordWrap?: boolean;
@@ -104,9 +105,8 @@ function insertScene(view: EditorView) {
 }
 
 const theme = EditorView.theme({
-  "&": { height: "100%", fontSize: "14px", backgroundColor: "#1e1e1e" },
+  "&": { height: "100%", backgroundColor: "#1e1e1e" },
   ".cm-scroller": {
-    fontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, Consolas, monospace",
     lineHeight: "1.6",
     overflow: "auto",
   },
@@ -136,10 +136,18 @@ const FONT_STACKS = {
   system: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 } as const;
 
+const ACCENT_COLORS = {
+  emerald: { cursor: "#10b981", selection: "rgba(16, 185, 129, 0.24)" },
+  blue: { cursor: "#38bdf8", selection: "rgba(56, 189, 248, 0.24)" },
+  violet: { cursor: "#a78bfa", selection: "rgba(167, 139, 250, 0.24)" },
+  amber: { cursor: "#fbbf24", selection: "rgba(251, 191, 36, 0.24)" },
+} as const;
+
 export function CodeEditor({
   value,
   onChange,
   readOnly = false,
+  accentTheme = "emerald",
   fontSize = 14,
   fontFamily = "jetbrains",
   wordWrap = false,
@@ -150,7 +158,9 @@ export function CodeEditor({
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const lockRef = useRef(new Compartment());
-  const preferencesRef = useRef(new Compartment());
+  const fontRef = useRef(new Compartment());
+  const indentRef = useRef(new Compartment());
+  const wrapRef = useRef(new Compartment());
   const [selectedSnippet, setSelectedSnippet] = useState("");
   const [cursor, setCursor] = useState(() => ({
     line: 1,
@@ -171,14 +181,18 @@ export function CodeEditor({
           theme,
           keymap.of([indentWithTab]),
           autocompletion({ aboveCursor: true }),
-          preferencesRef.current.of([
-            indentUnit.of(" ".repeat(indentSize)),
+          fontRef.current.of(
             EditorView.theme({
               "&": { fontSize: `${fontSize}px` },
               ".cm-scroller": { fontFamily: FONT_STACKS[fontFamily] },
-            }),
-            ...(wordWrap ? [EditorView.lineWrapping] : []),
-          ]),
+              ".cm-selectionBackground, ::selection": {
+                backgroundColor: `${ACCENT_COLORS[accentTheme].selection} !important`,
+              },
+              ".cm-cursor": { borderLeftColor: ACCENT_COLORS[accentTheme].cursor },
+            })
+          ),
+          indentRef.current.of(indentUnit.of(" ".repeat(indentSize))),
+          wrapRef.current.of(wordWrap ? EditorView.lineWrapping : []),
           lockRef.current.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
@@ -207,17 +221,33 @@ export function CodeEditor({
   }, [readOnly]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({
-      effects: preferencesRef.current.reconfigure([
-        indentUnit.of(" ".repeat(indentSize)),
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: fontRef.current.reconfigure(
         EditorView.theme({
           "&": { fontSize: `${fontSize}px` },
           ".cm-scroller": { fontFamily: FONT_STACKS[fontFamily] },
-        }),
-        ...(wordWrap ? [EditorView.lineWrapping] : []),
-      ]),
+        })
+      ),
     });
-  }, [fontFamily, fontSize, indentSize, wordWrap]);
+  }, [accentTheme, fontFamily, fontSize]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: indentRef.current.reconfigure(
+        indentUnit.of(" ".repeat(indentSize))
+      ),
+    });
+  }, [indentSize]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: wrapRef.current.reconfigure(
+        wordWrap ? EditorView.lineWrapping : []
+      ),
+    });
+  }, [wordWrap]);
 
   useEffect(() => {
     const view = viewRef.current;

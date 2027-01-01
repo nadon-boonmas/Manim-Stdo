@@ -26,6 +26,7 @@ export function SettingsPage({
   const t = TRANSLATIONS[lang];
   const update = (patch: Partial<EditorPreferences>) =>
     onChange({ ...value, ...patch });
+  const previewIndent = " ".repeat(value.indentSize);
   const accentLabels = {
     emerald: t.accentEmerald,
     blue: t.accentBlue,
@@ -170,13 +171,16 @@ export function SettingsPage({
           <span>{t.settingsPreview}</span>
           <pre
             className={`settings-code-preview font-${value.fontFamily}`}
-            style={{ fontSize: `${value.fontSize}px` }}
+            style={{
+              fontSize: `${value.fontSize}px`,
+              whiteSpace: value.wordWrap ? "pre-wrap" : "pre",
+            }}
           >
             <code>
               <span className="preview-keyword">class</span> MyScene(Scene):
-              {"\n"}    <span className="preview-keyword">def</span> construct(self):
-              {"\n"}        self.play(Create(Circle(color=GREEN)))
-              {"\n"}        self.wait(1)
+              {"\n"}{previewIndent}<span className="preview-keyword">def</span> construct(self):
+              {"\n"}{previewIndent.repeat(2)}self.play(Create(Circle(color=GREEN)))
+              {"\n"}{previewIndent.repeat(2)}self.wait(1)
             </code>
           </pre>
         </section>

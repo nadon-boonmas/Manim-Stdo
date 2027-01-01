@@ -658,6 +658,7 @@ export function App() {
               value={code}
               onChange={setCode}
               readOnly={isRunning}
+              accentTheme={editorPreferences.accentTheme}
               fontSize={editorPreferences.fontSize}
               fontFamily={editorPreferences.fontFamily}
               wordWrap={editorPreferences.wordWrap}
