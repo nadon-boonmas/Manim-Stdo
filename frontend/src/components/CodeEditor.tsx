@@ -5,7 +5,8 @@ import {
   Circle,
   Code2,
   Copy,
-  CornerDownLeft,
+  ChevronDown,
+  Clock3,
   Eraser,
   MessageSquareCode,
   Redo2,
@@ -37,6 +38,10 @@ interface CodeEditorProps {
   value: string;
   onChange: (nextValue: string) => void;
   readOnly?: boolean;
+  fontSize?: number;
+  fontFamily?: "jetbrains" | "fira" | "system";
+  wordWrap?: boolean;
+  indentSize?: 2 | 4 | 8;
 }
 
 const EDIT_COMMANDS: {
@@ -67,7 +72,7 @@ const SNIPPETS: {
   { label: "กราฟ", template: "axes = Axes(x_range=[-3, 3], y_range=[0, 9])\ngraph = axes.plot(lambda x: ${x**2}, color=YELLOW)\nself.play(Create(axes), Create(graph))", icon: Shapes },
   { label: "แปลงรูป", template: "self.play(Transform(${a}, ${b}))", icon: Shapes },
   { label: "จางหาย", template: "self.play(FadeOut(${obj}))", icon: Eraser },
-  { label: "รอ", template: "self.wait(${1})", icon: CornerDownLeft },
+  { label: "รอ", template: "self.wait(${1})", icon: Clock3 },
 ];
 
 const SCENE =
@@ -125,12 +130,28 @@ const theme = EditorView.theme({
   },
 });
 
-export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProps) {
+const FONT_STACKS = {
+  jetbrains: "'JetBrains Mono', 'Fira Code', ui-monospace, monospace",
+  fira: "'Fira Code', 'JetBrains Mono', ui-monospace, monospace",
+  system: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+} as const;
+
+export function CodeEditor({
+  value,
+  onChange,
+  readOnly = false,
+  fontSize = 14,
+  fontFamily = "jetbrains",
+  wordWrap = false,
+  indentSize = 4,
+}: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const lockRef = useRef(new Compartment());
+  const preferencesRef = useRef(new Compartment());
+  const [selectedSnippet, setSelectedSnippet] = useState("");
   const [cursor, setCursor] = useState(() => ({
     line: 1,
     column: 1,
@@ -146,11 +167,18 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
         extensions: [
           basicSetup,
           python(),
-          indentUnit.of("    "),
           oneDark,
           theme,
           keymap.of([indentWithTab]),
           autocompletion({ aboveCursor: true }),
+          preferencesRef.current.of([
+            indentUnit.of(" ".repeat(indentSize)),
+            EditorView.theme({
+              "&": { fontSize: `${fontSize}px` },
+              ".cm-scroller": { fontFamily: FONT_STACKS[fontFamily] },
+            }),
+            ...(wordWrap ? [EditorView.lineWrapping] : []),
+          ]),
           lockRef.current.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
@@ -177,6 +205,19 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
       effects: lockRef.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }, [readOnly]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: preferencesRef.current.reconfigure([
+        indentUnit.of(" ".repeat(indentSize)),
+        EditorView.theme({
+          "&": { fontSize: `${fontSize}px` },
+          ".cm-scroller": { fontFamily: FONT_STACKS[fontFamily] },
+        }),
+        ...(wordWrap ? [EditorView.lineWrapping] : []),
+      ]),
+    });
+  }, [fontFamily, fontSize, indentSize, wordWrap]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -212,6 +253,19 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
     </button>
   );
 
+  const insertSelectedSnippet = (selection: string) => {
+    setSelectedSnippet("");
+    const view = viewRef.current;
+    if (!view || !selection) return;
+    if (selection === "scene") {
+      insertScene(view);
+    } else {
+      const selected = SNIPPETS.find((item) => item.label === selection);
+      if (selected) insertSnippet(view, selected.template);
+    }
+    view.focus();
+  };
+
   return (
     <div className="editor-with-commands">
       <div className="editor-tabbar">
@@ -229,24 +283,28 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
             button(label, command, hint, icon)
           )}
         </div>
-        <details className="snippet-menu">
-          <summary>
-            <Braces size={15} aria-hidden="true" />
-            <span>แทรกโค้ด</span>
-          </summary>
-          <div className="snippet-popover" role="toolbar" aria-label="แทรกโค้ด Manim">
-            {button("ฉากใหม่", insertScene, undefined, Code2)}
-            {SNIPPETS.map(({ label, template, icon }) =>
-              button(label, (v) => insertSnippet(v, template), `แทรกโค้ด ${label}`, icon)
-            )}
-          </div>
-        </details>
+        <label className="snippet-select-wrap">
+          <Braces size={15} aria-hidden="true" />
+          <select
+            value={selectedSnippet}
+            onChange={(event) => insertSelectedSnippet(event.target.value)}
+            disabled={readOnly}
+            aria-label="แทรกโค้ด Manim"
+          >
+            <option value="" disabled>แทรกโค้ด…</option>
+            <option value="scene">โครงสร้างฉากใหม่</option>
+            {SNIPPETS.map(({ label }) => (
+              <option key={label} value={label}>{label}</option>
+            ))}
+          </select>
+          <ChevronDown size={13} aria-hidden="true" />
+        </label>
       </div>
       <div ref={containerRef} className="code-editor-host" />
       <div className="editor-statusbar" aria-label="ตำแหน่งเคอร์เซอร์ในโค้ด">
         <span>Python</span>
         <span>UTF-8</span>
-        <span>Spaces: 4</span>
+        <span>Spaces: {indentSize}</span>
         <span className="editor-status-spacer" />
         <span>Ln {cursor.line}, Col {cursor.column}</span>
         <span>{cursor.totalLines} lines</span>
