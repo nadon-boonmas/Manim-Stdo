@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
+  ChevronDown,
   Code2,
+  Film,
   Languages,
   Loader2,
   LogOut,
@@ -81,6 +83,7 @@ export function App() {
   const [code, setCode] = useState<string>(CODE_TEMPLATES[0].code);
   const [quality, setQuality] = useState<QualityPreset>("medium");
   const [outputFormat] = useState<OutputFormat>("mp4");
+  const [activeView, setActiveView] = useState<"editor" | "preview">("editor");
   const [guideOpen, setGuideOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [history, setHistory] = useState<RenderHistoryItem[]>([]);
@@ -257,6 +260,7 @@ export function App() {
     setHistory(loadRenderHistory(user.sub));
     const savedJobId = localStorage.getItem(ACTIVE_JOB_STORAGE_KEY);
     if (savedJobId) {
+      setActiveView("preview");
       setJobId(savedJobId);
       setStatus("queued");
       void pollJob(savedJobId);
@@ -272,6 +276,7 @@ export function App() {
       return;
     }
 
+    setActiveView("preview");
     stopPolling();
     setStatus("queued");
     setErrorMessage(null);
@@ -369,6 +374,7 @@ export function App() {
   const handleTemplateChange = (templateId: string) => {
     const found = CODE_TEMPLATES.find((item) => item.id === templateId);
     if (found) {
+      setActiveView("editor");
       setCode(found.code);
     }
   };
@@ -423,35 +429,62 @@ export function App() {
           </div>
         </div>
 
+        <nav className="workspace-tabs" aria-label={t.workspaceNavigation}>
+          <button
+            type="button"
+            className={`workspace-tab ${activeView === "editor" ? "is-active" : ""}`}
+            aria-pressed={activeView === "editor"}
+            onClick={() => setActiveView("editor")}
+          >
+            <Code2 size={15} />
+            <span>{t.editorWorkspace}</span>
+          </button>
+          <button
+            type="button"
+            className={`workspace-tab ${activeView === "preview" ? "is-active" : ""}`}
+            aria-pressed={activeView === "preview"}
+            onClick={() => setActiveView("preview")}
+          >
+            <Film size={15} />
+            <span>{t.previewWorkspace}</span>
+          </button>
+        </nav>
+
         <div className="topbar-controls">
           <label className="control-group">
             <span>{t.templateLabel}</span>
-            <select
-              className="select-input"
-              defaultValue={CODE_TEMPLATES[0].id}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              disabled={isRunning}
-            >
-              {CODE_TEMPLATES.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {lang === "th" ? tpl.labelTh : tpl.labelEn}
-                </option>
-              ))}
-            </select>
+            <span className="select-input-wrap">
+              <select
+                className="select-input"
+                defaultValue={CODE_TEMPLATES[0].id}
+                onChange={(e) => handleTemplateChange(e.target.value)}
+                disabled={isRunning}
+              >
+                {CODE_TEMPLATES.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {lang === "th" ? tpl.labelTh : tpl.labelEn}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
           </label>
 
           <label className="control-group">
             <span>{t.qualityLabel}</span>
-            <select
-              className="select-input"
-              value={quality}
-              onChange={(e) => setQuality(e.target.value as QualityPreset)}
-              disabled={isRunning}
-            >
-              <option value="low">{t.qualityLow}</option>
-              <option value="medium">{t.qualityMedium}</option>
-              <option value="high">{t.qualityHigh}</option>
-            </select>
+            <span className="select-input-wrap">
+              <select
+                className="select-input"
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as QualityPreset)}
+                disabled={isRunning}
+              >
+                <option value="low">{t.qualityLow}</option>
+                <option value="medium">{t.qualityMedium}</option>
+                <option value="high">{t.qualityHigh}</option>
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
           </label>
 
           <button
@@ -541,8 +574,8 @@ export function App() {
         </div>
       </header>
 
-      <main className="workspace">
-        <section className="panel editor-panel">
+      <main className={`workspace workspace-${activeView}`}>
+        <section className="panel editor-panel" hidden={activeView !== "editor"}>
           <div className="panel-header">
             <div className="panel-title">
               <Code2 size={16} className="accent-icon" />
@@ -555,7 +588,10 @@ export function App() {
           </div>
         </section>
 
-        <div className="right-column">
+        <div
+          className="right-column preview-workspace"
+          hidden={activeView !== "preview"}
+        >
           <VideoPreview
             videoUrl={videoUrl}
             sceneName={sceneName}
@@ -585,7 +621,10 @@ export function App() {
         open={guideOpen}
         lang={lang}
         onClose={() => setGuideOpen(false)}
-        onUseCode={(nextCode) => setCode(nextCode)}
+        onUseCode={(nextCode) => {
+          setCode(nextCode);
+          setActiveView("editor");
+        }}
       />
 
       <ProfileHistoryDrawer
@@ -594,7 +633,10 @@ export function App() {
         lang={lang}
         history={history}
         onClose={() => setProfileOpen(false)}
-        onLoadCode={(nextCode) => setCode(nextCode)}
+        onLoadCode={(nextCode) => {
+          setCode(nextCode);
+          setActiveView("editor");
+        }}
         onPlayVideo={async (item) => {
           let blob = await getVideoBlob(user.sub, item.id);
           if (!blob) {
@@ -617,6 +659,7 @@ export function App() {
           setStatus("completed");
           setErrorMessage(null);
           setVideoUrl(objUrl);
+          setActiveView("preview");
         }}
         onDownloadVideo={async (item) => {
           let blob = await getVideoBlob(user.sub, item.id);
