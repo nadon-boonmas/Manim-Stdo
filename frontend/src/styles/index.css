@@ -100,8 +100,130 @@ body,
 .topbar-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.workspace-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: #0a100c;
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+}
+
+.workspace-tab:hover {
+  color: var(--text-primary);
+}
+
+.workspace-tab:active {
+  transform: scale(0.97);
+}
+
+.workspace-tab.is-active {
+  border-color: rgba(16, 185, 129, 0.28);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 78, 59, 0.3));
+  color: #a7f3d0;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.workspace-tab:focus-visible {
+  outline: 2px solid rgba(16, 185, 129, 0.65);
+  outline-offset: 2px;
+}
+
+.control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #121a15, #0d1410);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.control-group:focus-within {
+  border-color: rgba(16, 185, 129, 0.6);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+}
+
+.select-input-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.select-input {
+  max-width: 190px;
+  min-height: 30px;
+  padding: 5px 30px 5px 9px;
+  appearance: none;
+  border: 1px solid #2a3a30;
+  border-radius: 6px;
+  outline: none;
+  background: #0a100c;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.select-input:hover:not(:disabled) {
+  border-color: #42604c;
+  background: #101a14;
+}
+
+.select-input:focus-visible {
+  border-color: var(--accent-green);
+}
+
+.select-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.select-input option {
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+.select-input-wrap > svg {
+  position: absolute;
+  right: 9px;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 
 .control-select-wrap {
@@ -268,15 +390,20 @@ body,
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   animation: workspace-enter 0.4s ease both;
 }
 
+.workspace > [hidden] {
+  display: none;
+}
+
 .right-column {
   display: grid;
-  grid-template-rows: minmax(260px, 1.15fr) minmax(180px, 0.85fr);
+  grid-template-rows: minmax(0, 1fr) minmax(160px, 0.55fr);
   gap: 12px;
   min-height: 0;
 }
@@ -486,46 +613,67 @@ body,
 /* Responsive: iPad Portrait & Mobile */
 @media (max-width: 1024px) {
   .app-shell {
-    height: auto;
-    min-height: 100dvh;
-    overflow: auto;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .workspace {
     grid-template-columns: 1fr;
-    overflow: visible;
-  }
-
-  .editor-panel {
-    height: 440px;
+    overflow: hidden;
   }
 
   .right-column {
-    grid-template-rows: auto auto;
+    grid-template-rows: minmax(0, 1fr) minmax(140px, 0.55fr);
   }
 
   .preview-stage {
-    min-height: 260px;
+    min-height: 0;
   }
 
   .console-panel {
-    min-height: 220px;
-    max-height: 320px;
+    min-height: 0;
+    max-height: none;
   }
 }
 
 @media (max-width: 640px) {
   .topbar {
+    align-items: flex-start;
     padding: 10px 12px;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+  }
+
+  .workspace-tabs {
+    order: 3;
+    width: 100%;
+  }
+
+  .workspace-tab {
+    flex: 1;
+    padding: 0 8px;
+  }
+
+  .topbar-controls {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .control-group {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .select-input {
+    max-width: min(190px, 48vw);
   }
 
   .workspace {
     padding: 8px;
     gap: 8px;
-  }
-
-  .editor-panel {
-    height: 360px;
   }
 }
 
