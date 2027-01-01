@@ -28,6 +28,7 @@ export interface JobStatusResponse {
   finished_at: number | null;
   expires_at: number | null;
   elapsed_seconds: number | null;
+  progress_percent: number;
   logs: string;
   error: string | null;
   video_url: string | null;

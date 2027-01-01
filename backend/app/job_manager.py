@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import shutil
 import time
 import uuid
@@ -36,6 +37,7 @@ class RenderJob:
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
     expires_at: Optional[float] = None
+    progress_percent: int = 0
     logs: str = ""
     error: Optional[str] = None
     output_path: Optional[Path] = None
@@ -43,6 +45,9 @@ class RenderJob:
 
     def append_log(self, chunk: str, max_chars: int) -> None:
         self.logs = (self.logs + chunk)[-max_chars:]
+        percentages = re.findall(r"(?<!\d)(\d{1,3})%", self.logs)
+        if percentages:
+            self.progress_percent = min(100, int(percentages[-1]))
 
 
 class JobManager:
@@ -161,6 +166,7 @@ class JobManager:
             finished_at=job.finished_at,
             expires_at=job.expires_at,
             elapsed_seconds=elapsed,
+            progress_percent=job.progress_percent,
             logs=job.logs,
             error=job.error,
             video_url=video_url,
@@ -219,6 +225,7 @@ class JobManager:
                     if job.job_id in self.jobs:
                         job.output_path = output_path
                         job.status = "completed"
+                        job.progress_percent = 100
                         job.finished_at = time.time()
                         job.expires_at = job.finished_at + self.settings.job_ttl_seconds
                         job.append_log(
