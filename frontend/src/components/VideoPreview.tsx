@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Download, Film, Loader2, AlertTriangle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Film, Loader2, AlertTriangle, Maximize2, Pause, Play } from "lucide-react";
 import { fetchAuthenticatedVideoBlob } from "../api/renderApi";
 import { TRANSLATIONS, type Language } from "../i18n/translations";
 import type { UiStatus } from "../types/render";
@@ -11,6 +11,10 @@ interface VideoPreviewProps {
   errorMessage: string | null;
   lang: Language;
   onVideoBlobLoaded?: (blob: Blob) => void;
+}
+
+interface FullscreenVideoElement extends HTMLVideoElement {
+  webkitEnterFullscreen?: () => void;
 }
 
 export function VideoPreview({
@@ -26,6 +30,8 @@ export function VideoPreview({
   const [videoLoading, setVideoLoading] = useState(false);
   const [videoLoadError, setVideoLoadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +79,45 @@ export function VideoPreview({
     };
   }, [videoUrl, status, t.videoLoadError, onVideoBlobLoaded]);
 
+  const togglePlayback = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      try {
+        await video.play();
+      } catch (err) {
+        setVideoLoadError(
+          err instanceof Error ? err.message : t.videoLoadError
+        );
+      }
+    } else {
+      video.pause();
+    }
+  };
+
+  const enterFullscreen = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (video.requestFullscreen) {
+        await video.requestFullscreen();
+      } else {
+        const legacyVideo = video as FullscreenVideoElement;
+        if (typeof legacyVideo.webkitEnterFullscreen === "function") {
+          legacyVideo.webkitEnterFullscreen();
+        } else {
+          setVideoLoadError(t.fullscreenUnsupported);
+        }
+      }
+    } catch (err) {
+      setVideoLoadError(
+        err instanceof Error ? err.message : t.videoLoadError
+      );
+    }
+  };
+
   const handleDownload = async () => {
     if (!videoUrl && !videoBlobUrl) return;
     setDownloading(true);
@@ -115,19 +160,23 @@ export function VideoPreview({
           )}
         </div>
         {(videoUrl || videoBlobUrl) && status === "completed" && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleDownload}
-            disabled={downloading}
-          >
-            {downloading ? (
-              <Loader2 size={14} className="spin" />
-            ) : (
-              <Download size={14} />
-            )}
-            <span>{downloading ? t.downloading : t.downloadMp4}</span>
-          </button>
+          <div className="preview-actions">
+            <button type="button" className="icon-button" onClick={() => void togglePlayback()} aria-label={playing ? t.pauseVideo : t.playVideo} title={playing ? t.pauseVideo : t.playVideo}>
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+            </button>
+            <button type="button" className="icon-button" onClick={() => void enterFullscreen()} aria-label={t.fullscreen} title={t.fullscreen}>
+              <Maximize2 size={15} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleDownload}
+              disabled={downloading}
+            >
+              {downloading ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+              <span>{downloading ? t.downloading : t.downloadMp4}</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -140,12 +189,15 @@ export function VideoPreview({
         ) : videoBlobUrl && status === "completed" && !videoLoadError ? (
           <video
             key={videoBlobUrl}
+            ref={videoRef}
             className="video-player"
             src={videoBlobUrl}
             controls
             playsInline
             preload="metadata"
             onError={() => setVideoLoadError(t.videoLoadError)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
           />
         ) : videoLoadError ? (
           <div className="preview-placeholder error-state">

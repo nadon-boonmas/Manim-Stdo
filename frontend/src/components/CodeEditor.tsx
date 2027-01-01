@@ -43,6 +43,7 @@ interface CodeEditorProps {
   fontFamily?: "jetbrains" | "fira" | "system";
   wordWrap?: boolean;
   indentSize?: 2 | 4 | 8;
+  isDirty?: boolean;
 }
 
 const EDIT_COMMANDS: {
@@ -105,17 +106,17 @@ function insertScene(view: EditorView) {
 }
 
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "#1e1e1e" },
+  "&": { height: "100%", backgroundColor: "#101318" },
   ".cm-scroller": {
     lineHeight: "1.6",
     overflow: "auto",
   },
   ".cm-gutters": {
-    backgroundColor: "#1e1e1e",
-    color: "#52635a",
-    borderRight: "1px solid #1b2821",
+    backgroundColor: "#101318",
+    color: "#737d8b",
+    borderRight: "1px solid #252b34",
   },
-  ".cm-activeLineGutter": { backgroundColor: "#252526", color: "#4ec9b0" },
+  ".cm-activeLineGutter": { backgroundColor: "#1b2027", color: "#22c55e" },
   ".cm-activeLine": { backgroundColor: "rgba(255, 255, 255, 0.035)" },
   ".cm-selectionBackground, ::selection": {
     backgroundColor: "rgba(16, 185, 129, 0.24) !important",
@@ -152,6 +153,7 @@ export function CodeEditor({
   fontFamily = "jetbrains",
   wordWrap = false,
   indentSize = 4,
+  isDirty = false,
 }: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -228,6 +230,10 @@ export function CodeEditor({
         EditorView.theme({
           "&": { fontSize: `${fontSize}px` },
           ".cm-scroller": { fontFamily: FONT_STACKS[fontFamily] },
+          ".cm-selectionBackground, ::selection": {
+            backgroundColor: `${ACCENT_COLORS[accentTheme].selection} !important`,
+          },
+          ".cm-cursor": { borderLeftColor: ACCENT_COLORS[accentTheme].cursor },
         })
       ),
     });
@@ -302,7 +308,7 @@ export function CodeEditor({
         <div className="editor-file-tab" aria-current="page">
           <Code2 size={14} aria-hidden="true" />
           <span>scene.py</span>
-          <span className="editor-file-dot" aria-label="มีการแก้ไขที่ยังไม่บันทึก" />
+          {isDirty && <span className="editor-file-dot" aria-label="มีการแก้ไขที่ยังไม่บันทึก" />}
         </div>
         <span className="editor-breadcrumb">Python <span>›</span> Manim Scene</span>
       </div>

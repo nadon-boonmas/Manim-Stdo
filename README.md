@@ -1,6 +1,6 @@
 # Manim Studio
 
-Stateless web studio for writing Python code with **Manim Community Edition**, rendering MP4 animations in an isolated backend sandbox, previewing in the browser, and downloading the output — with **no login, no database, and no permanent storage**.
+Browser-based studio for writing Python code with **Manim Community Edition**, rendering MP4 animations in an isolated backend sandbox, previewing in the browser, and downloading the output. Google Sign-In/JWT sessions protect the render API; project drafts and recent projects are stored locally, while render history and cached videos expire after three days. The backend uses temporary job storage rather than a permanent database.
 
 ---
 
@@ -8,6 +8,7 @@ Stateless web studio for writing Python code with **Manim Community Edition**, r
 
 ```
 [Frontend: React + Vite + CodeMirror 6 (GitHub Pages)]
+        │  Google Sign-In / JWT session
         │  POST /api/render
         │  GET  /api/render/{job_id}
         │  GET  /api/render/{job_id}/video
@@ -26,6 +27,8 @@ Stateless web studio for writing Python code with **Manim Community Edition**, r
   - Dedicated temp dir `/tmp/manim_studio_jobs/{job_id}`
   - Timeout up to 3600s (1 hour) for complex 3D scenes
 ```
+
+Render history is held in browser storage, with video blobs cached in IndexedDB for up to three days. Project drafts and the recent-project list are saved locally in the browser.
 
 ### Project Structure
 
