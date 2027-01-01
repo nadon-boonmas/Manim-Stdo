@@ -13,7 +13,7 @@ import {
 } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import { indentUnit } from "@codemirror/language";
-import { snippet } from "@codemirror/autocomplete";
+import { autocompletion, snippet } from "@codemirror/autocomplete";
 import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
 import "./commandbar.css";
@@ -92,6 +92,13 @@ const theme = EditorView.theme({
     backgroundColor: "rgba(16, 185, 129, 0.24) !important",
   },
   ".cm-cursor": { borderLeftColor: "#10b981" },
+  ".cm-tooltip": { zIndex: "20" },
+  ".cm-tooltip-autocomplete": {
+    maxHeight: "min(35vh, 15rem)",
+    maxWidth: "calc(100vw - 2rem)",
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+  },
 });
 
 export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProps) {
@@ -114,6 +121,7 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
           oneDark,
           theme,
           keymap.of([indentWithTab]),
+          autocompletion({ aboveCursor: true }),
           lockRef.current.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
