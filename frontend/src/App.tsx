@@ -8,6 +8,7 @@ import {
   Loader2,
   LogOut,
   Play,
+  Settings,
   Sparkles,
   Square,
 } from "lucide-react";
@@ -26,13 +27,21 @@ import {
 import { CodeEditor } from "./components/CodeEditor";
 import { ConsolePanel } from "./components/ConsolePanel";
 import { LoginGate } from "./components/LoginGate";
-import { ManimGuideDrawer } from "./components/ManimGuideDrawer";
+import { ManimGuidePage } from "./components/ManimGuidePage";
 import { ProfileHistoryDrawer } from "./components/ProfileHistoryDrawer";
+import { SettingsPage } from "./components/SettingsPage";
 import { StatusBadge } from "./components/StatusBadge";
 import { VideoPreview } from "./components/VideoPreview";
 import { CODE_TEMPLATES } from "./data/templates";
 import { TRANSLATIONS, type Language } from "./i18n/translations";
 import type { AuthConfig, UserProfile } from "./types/auth";
+import {
+  DEFAULT_EDITOR_PREFERENCES,
+  type AccentTheme,
+  type CodeFontFamily,
+  type EditorPreferences,
+  type IndentSize,
+} from "./types/editor";
 import type { RenderHistoryItem } from "./types/history";
 import type { OutputFormat, QualityPreset, UiStatus } from "./types/render";
 import {
@@ -51,7 +60,45 @@ import {
 
 const ACTIVE_JOB_STORAGE_KEY = "manim_studio_active_job_id";
 const LANG_STORAGE_KEY = "manim_studio_lang";
+const EDITOR_PREFERENCES_STORAGE_KEY = "manim_studio_editor_preferences";
 const POLL_INTERVAL_MS = 1500;
+
+function loadEditorPreferences(): EditorPreferences {
+  const raw = localStorage.getItem(EDITOR_PREFERENCES_STORAGE_KEY);
+  if (!raw) return DEFAULT_EDITOR_PREFERENCES;
+  try {
+    const saved: unknown = JSON.parse(raw);
+    if (typeof saved !== "object" || saved === null) {
+      return DEFAULT_EDITOR_PREFERENCES;
+    }
+    const data = saved as Record<string, unknown>;
+    const accentTheme: AccentTheme =
+      data.accentTheme === "blue" ||
+      data.accentTheme === "violet" ||
+      data.accentTheme === "amber"
+        ? data.accentTheme
+        : "emerald";
+    const fontFamily: CodeFontFamily =
+      data.fontFamily === "fira" || data.fontFamily === "system"
+        ? data.fontFamily
+        : "jetbrains";
+    const indentSize: IndentSize =
+      data.indentSize === 2 || data.indentSize === 8 ? data.indentSize : 4;
+    const fontSize =
+      typeof data.fontSize === "number" && Number.isFinite(data.fontSize)
+        ? Math.min(22, Math.max(12, Math.round(data.fontSize)))
+        : DEFAULT_EDITOR_PREFERENCES.fontSize;
+    return {
+      accentTheme,
+      fontFamily,
+      indentSize,
+      fontSize,
+      wordWrap: data.wordWrap === true,
+    };
+  } catch {
+    return DEFAULT_EDITOR_PREFERENCES;
+  }
+}
 
 export function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -83,10 +130,20 @@ export function App() {
   const [code, setCode] = useState<string>(CODE_TEMPLATES[0].code);
   const [quality, setQuality] = useState<QualityPreset>("medium");
   const [outputFormat] = useState<OutputFormat>("mp4");
-  const [activeView, setActiveView] = useState<"editor" | "preview">("editor");
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [activeView, setActiveView] = useState<
+    "editor" | "preview" | "guide" | "settings"
+  >("editor");
+  const [editorPreferences, setEditorPreferences] =
+    useState<EditorPreferences>(loadEditorPreferences);
   const [profileOpen, setProfileOpen] = useState(false);
   const [history, setHistory] = useState<RenderHistoryItem[]>([]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      EDITOR_PREFERENCES_STORAGE_KEY,
+      JSON.stringify(editorPreferences)
+    );
+  }, [editorPreferences]);
 
   const [status, setStatus] = useState<UiStatus>("ready");
   const [jobId, setJobId] = useState<string | null>(null);
@@ -417,7 +474,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-accent={editorPreferences.accentTheme}>
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">
@@ -490,10 +547,20 @@ export function App() {
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => setGuideOpen(true)}
+            onClick={() => setActiveView("guide")}
           >
             <BookOpen size={15} className="accent-icon" />
             <span>{t.guideButton}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setActiveView("settings")}
+            title={t.settingsTitle}
+            aria-label={t.settingsTitle}
+          >
+            <Settings size={15} />
           </button>
 
           <StatusBadge
@@ -575,7 +642,10 @@ export function App() {
       </header>
 
       <main className={`workspace workspace-${activeView}`}>
-        <section className="panel editor-panel" hidden={activeView !== "editor"}>
+        <section
+          className="panel editor-panel"
+          hidden={activeView !== "editor"}
+        >
           <div className="panel-header">
             <div className="panel-title">
               <Code2 size={16} className="accent-icon" />
@@ -584,7 +654,15 @@ export function App() {
             <span className="panel-meta">{t.editorSubtitle}</span>
           </div>
           <div className="editor-body">
-            <CodeEditor value={code} onChange={setCode} readOnly={isRunning} />
+            <CodeEditor
+              value={code}
+              onChange={setCode}
+              readOnly={isRunning}
+              fontSize={editorPreferences.fontSize}
+              fontFamily={editorPreferences.fontFamily}
+              wordWrap={editorPreferences.wordWrap}
+              indentSize={editorPreferences.indentSize}
+            />
           </div>
         </section>
 
@@ -615,17 +693,30 @@ export function App() {
             }}
           />
         </div>
-      </main>
 
-      <ManimGuideDrawer
-        open={guideOpen}
-        lang={lang}
-        onClose={() => setGuideOpen(false)}
-        onUseCode={(nextCode) => {
-          setCode(nextCode);
-          setActiveView("editor");
-        }}
-      />
+        <section className="panel full-page-panel" hidden={activeView !== "guide"}>
+          <ManimGuidePage
+            lang={lang}
+            onClose={() => setActiveView("editor")}
+            onUseCode={(nextCode) => {
+              setCode(nextCode);
+              setActiveView("editor");
+            }}
+          />
+        </section>
+
+        <section
+          className="panel full-page-panel"
+          hidden={activeView !== "settings"}
+        >
+          <SettingsPage
+            lang={lang}
+            value={editorPreferences}
+            onChange={setEditorPreferences}
+            onClose={() => setActiveView("editor")}
+          />
+        </section>
+      </main>
 
       <ProfileHistoryDrawer
         open={profileOpen}
