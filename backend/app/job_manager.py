@@ -54,16 +54,22 @@ class RenderJob:
             r"Animation\s+(\d+)\s*:[^\r\n]*?\b(\d{1,3})%",
             self.logs,
         )
-        if steps and self.estimated_animation_count > 0:
+        if steps:
             animation_index, animation_percent = map(int, steps[-1])
-            total = max(self.estimated_animation_count, animation_index + 1)
+            completed_animations = animation_index + animation_percent / 100
+            observed_animation_count = animation_index + 1
+            if (
+                self.estimated_animation_count > 0
+                and observed_animation_count <= self.estimated_animation_count
+            ):
+                total = self.estimated_animation_count
+            else:
+                reserve = max(1, self.estimated_animation_count // 2)
+                total = observed_animation_count + reserve
             overall = int(
-                ((animation_index + animation_percent / 100) / total) * 100
+                (completed_animations / total) * 100
             )
-            self.progress_percent = max(
-                self.progress_percent,
-                min(99, overall),
-            )
+            self.progress_percent = min(99, overall)
 
 
 class JobManager:
