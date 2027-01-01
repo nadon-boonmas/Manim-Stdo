@@ -2500,6 +2500,17 @@ select:focus-visible {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.workspace[data-active-view="editor"] .preview-workspace,
+.workspace[data-active-view="preview"] .editor-panel,
+.workspace[data-active-view="console"] .editor-panel,
+.workspace[data-active-view="console"] .preview-panel-wrap {
+  display: none;
+}
+
+.workspace[data-active-view="console"] .preview-workspace {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .mobile-workspace-nav {
   display: none;
 }
@@ -2700,7 +2711,12 @@ select:focus-visible {
     display: flex;
   }
 
-  .workspace[data-active-view="editor"] .preview-workspace {
+  .workspace[data-active-view="split"] .editor-panel {
+    display: flex;
+  }
+
+  .workspace[data-active-view="editor"] .preview-workspace,
+  .workspace[data-active-view="split"] .preview-workspace {
     display: none;
   }
 

@@ -12,6 +12,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelsTopLeft,
   Play,
   Save,
   Settings,
@@ -215,8 +216,8 @@ export function App() {
   const [quality, setQuality] = useState<QualityPreset>("medium");
   const [outputFormat] = useState<OutputFormat>("mp4");
   const [activeView, setActiveView] = useState<
-    "editor" | "preview" | "console" | "guide" | "settings"
-  >("editor");
+    "split" | "editor" | "preview" | "console" | "guide" | "settings"
+  >("split");
   const [editorPreferences, setEditorPreferences] =
     useState<EditorPreferences>(loadEditorPreferences);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -868,6 +869,16 @@ export function App() {
         <nav className="workspace-tabs topbar-workspace-tabs" aria-label={t.workspaceNavigation}>
           <button
             type="button"
+            className={`workspace-tab ${activeView === "split" ? "is-active" : ""}`}
+            aria-pressed={activeView === "split"}
+            onClick={() => setActiveView("split")}
+            title={t.splitWorkspace}
+          >
+            <PanelsTopLeft size={15} />
+            <span>{t.splitWorkspace}</span>
+          </button>
+          <button
+            type="button"
             className={`workspace-tab ${activeView === "editor" ? "is-active" : ""}`}
             aria-pressed={activeView === "editor"}
             onClick={() => setActiveView("editor")}
@@ -1082,7 +1093,7 @@ export function App() {
       </main>
 
       <nav className="mobile-workspace-nav" aria-label={t.workspaceNavigation}>
-        <button type="button" className={activeView === "editor" ? "is-active" : ""} onClick={() => setActiveView("editor")}>
+        <button type="button" className={activeView === "editor" || activeView === "split" ? "is-active" : ""} onClick={() => setActiveView("editor")}>
           <Code2 size={18} /><span>{t.editorWorkspace}</span>
         </button>
         <button type="button" className={activeView === "preview" ? "is-active" : ""} onClick={() => setActiveView("preview")}>
