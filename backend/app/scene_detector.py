@@ -76,3 +76,40 @@ def detect_scene_name(code: str, requested_scene: Optional[str] = None) -> str:
 
     # Pick the last defined Scene subclass (standard when helper base scenes precede the main scene)
     return scene_classes[-1]
+
+
+def estimate_scene_animation_count(code: str, scene_name: str) -> int:
+    """Estimate animation steps from direct play/wait calls in the target construct method."""
+    tree = ast.parse(code)
+    scene_class = next(
+        (
+            node
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == scene_name
+        ),
+        None,
+    )
+    if scene_class is None:
+        return 0
+
+    construct = next(
+        (
+            node
+            for node in scene_class.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "construct"
+        ),
+        None,
+    )
+    if construct is None:
+        return 0
+
+    return sum(
+        1
+        for node in ast.walk(construct)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"play", "wait"}
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "self"
+    )

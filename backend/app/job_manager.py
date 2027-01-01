@@ -11,7 +11,11 @@ from typing import Optional
 from .config import Settings
 from .models import JobStatus, JobStatusResponse, OutputFormat, QualityPreset
 from .sandbox import check_unshare_net_supported, run_manim_sandbox
-from .scene_detector import SceneDetectionError, detect_scene_name
+from .scene_detector import (
+    SceneDetectionError,
+    detect_scene_name,
+    estimate_scene_animation_count,
+)
 
 logger = logging.getLogger("manim_studio.jobs")
 
@@ -38,6 +42,7 @@ class RenderJob:
     finished_at: Optional[float] = None
     expires_at: Optional[float] = None
     progress_percent: int = 0
+    estimated_animation_count: int = 0
     logs: str = ""
     error: Optional[str] = None
     output_path: Optional[Path] = None
@@ -45,9 +50,20 @@ class RenderJob:
 
     def append_log(self, chunk: str, max_chars: int) -> None:
         self.logs = (self.logs + chunk)[-max_chars:]
-        percentages = re.findall(r"(?<!\d)(\d{1,3})%", self.logs)
-        if percentages:
-            self.progress_percent = min(100, int(percentages[-1]))
+        steps = re.findall(
+            r"Animation\s+(\d+)\s*:[^\r\n]*?\b(\d{1,3})%",
+            self.logs,
+        )
+        if steps and self.estimated_animation_count > 0:
+            animation_index, animation_percent = map(int, steps[-1])
+            total = max(self.estimated_animation_count, animation_index + 1)
+            overall = int(
+                ((animation_index + animation_percent / 100) / total) * 100
+            )
+            self.progress_percent = max(
+                self.progress_percent,
+                min(99, overall),
+            )
 
 
 class JobManager:
@@ -124,6 +140,9 @@ class JobManager:
             quality=quality,
             output_format=output_format,
             job_dir=job_dir,
+            estimated_animation_count=estimate_scene_animation_count(
+                code, detected_scene
+            ),
         )
         self.jobs[job_id] = job
         self.pending_order.append(job_id)
