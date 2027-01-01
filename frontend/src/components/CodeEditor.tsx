@@ -1,4 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  AlignLeft,
+  Braces,
+  Circle,
+  Code2,
+  Copy,
+  CornerDownLeft,
+  Eraser,
+  MessageSquareCode,
+  Redo2,
+  Search,
+  Shapes,
+  Undo2,
+  WrapText,
+} from "lucide-react";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, type Command } from "@codemirror/view";
@@ -24,26 +39,35 @@ interface CodeEditorProps {
   readOnly?: boolean;
 }
 
-const EDIT_COMMANDS: [string, Command, string?][] = [
-  ["ย้อนกลับ", undo, "Ctrl+Z"],
-  ["ทำซ้ำ", redo, "Ctrl+Y"],
-  ["คอมเมนต์", toggleComment, "Ctrl+/"],
-  ["ย่อหน้าเข้า", indentMore, "Tab"],
-  ["ย่อหน้าออก", indentLess, "Shift+Tab"],
-  ["คัดลอกบรรทัด", copyLineDown, "Shift+Alt+↓"],
-  ["ค้นหา", openSearchPanel, "Ctrl+F"],
+const EDIT_COMMANDS: {
+  label: string;
+  command: Command;
+  hint: string;
+  icon: typeof Undo2;
+}[] = [
+  { label: "ย้อนกลับ", command: undo, hint: "Ctrl+Z", icon: Undo2 },
+  { label: "ทำซ้ำ", command: redo, hint: "Ctrl+Y", icon: Redo2 },
+  { label: "คอมเมนต์", command: toggleComment, hint: "Ctrl+/", icon: MessageSquareCode },
+  { label: "ย่อหน้าเข้า", command: indentMore, hint: "Tab", icon: AlignLeft },
+  { label: "ย่อหน้าออก", command: indentLess, hint: "Shift+Tab", icon: WrapText },
+  { label: "คัดลอกบรรทัด", command: copyLineDown, hint: "Shift+Alt+↓", icon: Copy },
+  { label: "ค้นหา", command: openSearchPanel, hint: "Ctrl+F", icon: Search },
 ];
 
 // ${...} คือช่องที่กด Tab เพื่อข้ามไปแก้ได้
-const SNIPPETS: [string, string][] = [
-  ["วงกลม", "${circle} = Circle(radius=${1}, color=BLUE)\nself.play(Create(${circle}))"],
-  ["สี่เหลี่ยม", "${square} = Square(side_length=${2}, color=GREEN)\nself.play(Create(${square}))"],
-  ["ข้อความ", '${text} = Text("${สวัสดี}")\nself.play(Write(${text}))'],
-  ["สมการ", '${eq} = MathTex(r"${a^2 + b^2 = c^2}")\nself.play(Write(${eq}))'],
-  ["กราฟ", "axes = Axes(x_range=[-3, 3], y_range=[0, 9])\ngraph = axes.plot(lambda x: ${x**2}, color=YELLOW)\nself.play(Create(axes), Create(graph))"],
-  ["แปลงรูป", "self.play(Transform(${a}, ${b}))"],
-  ["จางหาย", "self.play(FadeOut(${obj}))"],
-  ["รอ", "self.wait(${1})"],
+const SNIPPETS: {
+  label: string;
+  template: string;
+  icon: typeof Circle;
+}[] = [
+  { label: "วงกลม", template: "${circle} = Circle(radius=${1}, color=BLUE)\nself.play(Create(${circle}))", icon: Circle },
+  { label: "สี่เหลี่ยม", template: "${square} = Square(side_length=${2}, color=GREEN)\nself.play(Create(${square}))", icon: Shapes },
+  { label: "ข้อความ", template: '${text} = Text("${สวัสดี}")\nself.play(Write(${text}))', icon: MessageSquareCode },
+  { label: "สมการ", template: '${eq} = MathTex(r"${a^2 + b^2 = c^2}")\nself.play(Write(${eq}))', icon: Braces },
+  { label: "กราฟ", template: "axes = Axes(x_range=[-3, 3], y_range=[0, 9])\ngraph = axes.plot(lambda x: ${x**2}, color=YELLOW)\nself.play(Create(axes), Create(graph))", icon: Shapes },
+  { label: "แปลงรูป", template: "self.play(Transform(${a}, ${b}))", icon: Shapes },
+  { label: "จางหาย", template: "self.play(FadeOut(${obj}))", icon: Eraser },
+  { label: "รอ", template: "self.wait(${1})", icon: CornerDownLeft },
 ];
 
 const SCENE =
@@ -75,19 +99,19 @@ function insertScene(view: EditorView) {
 }
 
 const theme = EditorView.theme({
-  "&": { height: "100%", fontSize: "14px", backgroundColor: "#0c110e" },
+  "&": { height: "100%", fontSize: "14px", backgroundColor: "#1e1e1e" },
   ".cm-scroller": {
     fontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, Consolas, monospace",
     lineHeight: "1.6",
     overflow: "auto",
   },
   ".cm-gutters": {
-    backgroundColor: "#0c110e",
+    backgroundColor: "#1e1e1e",
     color: "#52635a",
     borderRight: "1px solid #1b2821",
   },
-  ".cm-activeLineGutter": { backgroundColor: "#121c16", color: "#10b981" },
-  ".cm-activeLine": { backgroundColor: "rgba(16, 185, 129, 0.06)" },
+  ".cm-activeLineGutter": { backgroundColor: "#252526", color: "#4ec9b0" },
+  ".cm-activeLine": { backgroundColor: "rgba(255, 255, 255, 0.035)" },
   ".cm-selectionBackground, ::selection": {
     backgroundColor: "rgba(16, 185, 129, 0.24) !important",
   },
@@ -107,6 +131,11 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const lockRef = useRef(new Compartment());
+  const [cursor, setCursor] = useState(() => ({
+    line: 1,
+    column: 1,
+    totalLines: value.split("\n").length,
+  }));
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -125,6 +154,14 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
           lockRef.current.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+            if (u.docChanged || u.selectionSet) {
+              const line = u.state.doc.lineAt(u.state.selection.main.head);
+              setCursor({
+                line: line.number,
+                column: u.state.selection.main.head - line.from + 1,
+                totalLines: u.state.doc.lines,
+              });
+            }
           }),
         ],
       }),
@@ -150,12 +187,18 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
     }
   }, [value]);
 
-  const button = (label: string, action: (v: EditorView) => void, hint?: string) => (
+  const button = (
+    label: string,
+    action: (v: EditorView) => void,
+    hint?: string,
+    Icon?: typeof Undo2
+  ) => (
     <button
       key={label}
       type="button"
       className="cmd-btn"
-      title={hint}
+      title={hint ? `${label} (${hint})` : label}
+      aria-label={label}
       disabled={readOnly}
       onClick={() => {
         const view = viewRef.current;
@@ -164,22 +207,50 @@ export function CodeEditor({ value, onChange, readOnly = false }: CodeEditorProp
         if (action !== openSearchPanel) view.focus();
       }}
     >
-      {label}
+      {Icon && <Icon size={15} strokeWidth={1.8} aria-hidden="true" />}
+      <span>{label}</span>
     </button>
   );
 
   return (
     <div className="editor-with-commands">
-      <div className="cmd-row" role="toolbar" aria-label="คำสั่งแก้ไข">
-        {EDIT_COMMANDS.map(([label, cmd, hint]) => button(label, cmd, hint))}
+      <div className="editor-tabbar">
+        <div className="editor-file-tab" aria-current="page">
+          <Code2 size={14} aria-hidden="true" />
+          <span>scene.py</span>
+          <span className="editor-file-dot" aria-label="มีการแก้ไขที่ยังไม่บันทึก" />
+        </div>
+        <span className="editor-breadcrumb">Python <span>›</span> Manim Scene</span>
       </div>
-      <div className="cmd-row cmd-row-insert" role="toolbar" aria-label="แทรกโค้ด Manim">
-        {button("+ ฉากใหม่", insertScene)}
-        {SNIPPETS.map(([label, tpl]) =>
-          button("+ " + label, (v) => insertSnippet(v, tpl), "แทรกโค้ด " + label)
-        )}
+
+      <div className="editor-actionbar">
+        <div className="cmd-row" role="toolbar" aria-label="คำสั่งแก้ไข">
+          {EDIT_COMMANDS.map(({ label, command, hint, icon }) =>
+            button(label, command, hint, icon)
+          )}
+        </div>
+        <details className="snippet-menu">
+          <summary>
+            <Braces size={15} aria-hidden="true" />
+            <span>แทรกโค้ด</span>
+          </summary>
+          <div className="snippet-popover" role="toolbar" aria-label="แทรกโค้ด Manim">
+            {button("ฉากใหม่", insertScene, undefined, Code2)}
+            {SNIPPETS.map(({ label, template, icon }) =>
+              button(label, (v) => insertSnippet(v, template), `แทรกโค้ด ${label}`, icon)
+            )}
+          </div>
+        </details>
       </div>
       <div ref={containerRef} className="code-editor-host" />
+      <div className="editor-statusbar" aria-label="ตำแหน่งเคอร์เซอร์ในโค้ด">
+        <span>Python</span>
+        <span>UTF-8</span>
+        <span>Spaces: 4</span>
+        <span className="editor-status-spacer" />
+        <span>Ln {cursor.line}, Col {cursor.column}</span>
+        <span>{cursor.totalLines} lines</span>
+      </div>
     </div>
   );
 }
