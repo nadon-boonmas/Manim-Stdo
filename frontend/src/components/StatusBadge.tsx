@@ -13,6 +13,7 @@ interface StatusBadgeProps {
   lang: Language;
   queuePosition?: number;
   elapsedSeconds?: number | null;
+  progressPercent?: number;
 }
 
 export function StatusBadge({
@@ -20,6 +21,7 @@ export function StatusBadge({
   lang,
   queuePosition,
   elapsedSeconds,
+  progressPercent = 0,
 }: StatusBadgeProps) {
   const t = TRANSLATIONS[lang];
 
@@ -51,8 +53,14 @@ export function StatusBadge({
   let extra = "";
   if (status === "queued" && queuePosition && queuePosition > 0) {
     extra = ` (#${queuePosition})`;
+  } else if (status === "rendering") {
+    extra = ` • ${progressPercent}%${
+      elapsedSeconds !== null && elapsedSeconds !== undefined
+        ? ` • ${elapsedSeconds.toFixed(1)}s`
+        : ""
+    }`;
   } else if (
-    (status === "rendering" || status === "completed") &&
+    status === "completed" &&
     elapsedSeconds !== null &&
     elapsedSeconds !== undefined
   ) {
@@ -60,7 +68,15 @@ export function StatusBadge({
   }
 
   return (
-    <span className={`status-badge ${meta.className}`} role="status">
+    <span
+      className={`status-badge ${meta.className}`}
+      role="status"
+      title={
+        status === "rendering"
+          ? `${t.renderProgressLabel}: ${progressPercent}%`
+          : undefined
+      }
+    >
       {renderIcon()}
       <span>
         {meta.label}

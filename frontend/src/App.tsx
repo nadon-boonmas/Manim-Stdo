@@ -90,6 +90,7 @@ export function App() {
   const [sceneName, setSceneName] = useState<string | null>(null);
   const [queuePosition, setQueuePosition] = useState<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState<number | null>(null);
+  const [progressPercent, setProgressPercent] = useState(0);
   const [logs, setLogs] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -176,6 +177,7 @@ export function App() {
         setSceneName(job.scene_name);
         setQueuePosition(job.queue_position);
         setElapsedSeconds(job.elapsed_seconds);
+        setProgressPercent(job.progress_percent);
         setLogs(job.logs);
 
         if (job.status === "completed") {
@@ -276,6 +278,7 @@ export function App() {
     setLogs(t.submittingLog);
     setVideoUrl(null);
     setElapsedSeconds(null);
+    setProgressPercent(0);
     setQueuePosition(0);
 
     try {
@@ -465,6 +468,7 @@ export function App() {
             lang={lang}
             queuePosition={queuePosition}
             elapsedSeconds={elapsedSeconds}
+            progressPercent={progressPercent}
           />
 
           {!isRunning ? (

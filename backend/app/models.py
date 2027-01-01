@@ -36,6 +36,7 @@ class JobStatusResponse(BaseModel):
     finished_at: Optional[float] = None
     expires_at: Optional[float] = None
     elapsed_seconds: Optional[float] = None
+    progress_percent: int = 0
     logs: str = ""
     error: Optional[str] = None
     video_url: Optional[str] = None
