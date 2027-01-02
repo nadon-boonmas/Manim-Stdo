@@ -2089,7 +2089,7 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 145px;
+  min-width: 0;
   flex: 0 1 190px;
 }
 
@@ -2543,6 +2543,21 @@ select:focus-visible {
   .app-shell,
   .app-shell.sidebar-collapsed {
     grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  .topbar-workspace-tabs {
+    gap: 2px;
+    margin: 0;
+  }
+
+  .topbar-workspace-tabs .workspace-tab {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
+
+  .topbar-workspace-tabs .workspace-tab span {
+    display: none;
   }
 
   .sidebar-brand {
