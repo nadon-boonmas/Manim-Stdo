@@ -1,24 +1,34 @@
 export type QualityPreset = "low" | "medium" | "high";
 export type OutputFormat = "mp4";
-export type UiStatus = "ready" | "queued" | "rendering" | "completed" | "failed";
+export type UiStatus =
+  | "ready"
+  | "queued"
+  | "preparing"
+  | "running"
+  | "rendering"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 export interface RenderRequest {
   code: string;
   quality: QualityPreset;
   output_format: OutputFormat;
   scene_name?: string;
+  project_id?: string;
+  main_file?: string;
 }
 
 export interface RenderCreateResponse {
   job_id: string;
-  status: "queued" | "rendering" | "completed" | "failed";
+  status: "queued" | "preparing" | "running" | "rendering" | "completed" | "failed" | "cancelled";
   scene_name: string;
   queue_position: number;
 }
 
 export interface JobStatusResponse {
   job_id: string;
-  status: "queued" | "rendering" | "completed" | "failed";
+  status: "queued" | "preparing" | "running" | "rendering" | "completed" | "failed" | "cancelled";
   scene_name: string;
   quality: QualityPreset;
   output_format: OutputFormat;

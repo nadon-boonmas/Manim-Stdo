@@ -26,12 +26,19 @@ import {
   cancelRenderJob,
   clearClientToken,
   createRenderJob,
+  createProject,
   fetchAuthenticatedVideoBlob,
   getAuthConfig,
   getCurrentUser,
+  getProjectFile,
   getRenderStatus,
   getVideoStreamUrl,
+  listProjectAssets,
+  listProjectFiles,
+  listProjects,
   logout,
+  uploadProjectAsset,
+  writeProjectFile,
 } from "./api/renderApi";
 import { CodeEditor } from "./components/CodeEditor";
 import { ConsolePanel } from "./components/ConsolePanel";
@@ -52,6 +59,7 @@ import {
   type IndentSize,
 } from "./types/editor";
 import type { RenderHistoryItem } from "./types/history";
+import type { Project, ProjectAsset, ProjectFile } from "./types/project";
 import type { OutputFormat, QualityPreset, UiStatus } from "./types/render";
 import {
   clearRenderHistory,
@@ -194,12 +202,17 @@ export function App() {
     "saved"
   );
   const [recentProjects, setRecentProjects] = useState(loadRecentProjects);
+  const [serverProjects, setServerProjects] = useState<Project[]>([]);
+  const [projectFiles, setProjectFiles] = useState<ProjectFile[]>([]);
+  const [projectAssets, setProjectAssets] = useState<ProjectAsset[]>([]);
+  const [activeProjectFile, setActiveProjectFile] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true"
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [consoleOpen, setConsoleOpen] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const assetInputRef = useRef<HTMLInputElement | null>(null);
 
   // Auth state
   const [authLoading, setAuthLoading] = useState(true);
@@ -254,10 +267,19 @@ export function App() {
       setProjectName(project.name);
       setSavedRevision({ name: project.name, code: project.code });
       setSaveState("saved");
+      const serverProject = serverProjects.find((item) => item.id === projectId);
+      if (serverProject) {
+        void writeProjectFile(
+          projectId,
+          activeProjectFile || serverProject.main_file,
+          project.code
+        )
+          .catch(() => setSaveState("error"));
+      }
     } catch {
       setSaveState("error");
     }
-  }, [code, projectId, projectName]);
+  }, [code, projectId, projectName, serverProjects, activeProjectFile]);
 
   useEffect(() => {
     setSaveState("saving");
@@ -277,14 +299,35 @@ export function App() {
     setSaveState("saving");
   };
 
-  const handleNewProject = () => {
+  const handleNewProject = async () => {
     if (isDirty && !window.confirm(t.confirmNewProject)) return;
     if (isDirty) saveWorkspace();
+    if (user) {
+      try {
+        const project = await createProject("Untitled Scene");
+        setServerProjects((items) => [project, ...items]);
+        const file = await getProjectFile(project.id, project.main_file);
+        setProjectId(project.id);
+        setProjectName(project.name);
+        setCode(file.content);
+        setSavedRevision({ name: project.name, code: file.content });
+        setProjectFiles(await listProjectFiles(project.id));
+        setProjectAssets(await listProjectAssets(project.id));
+        setActiveProjectFile(project.main_file);
+        setActiveView("editor");
+        setSaveState("saved");
+        return;
+      } catch {
+        setSaveState("error");
+        return;
+      }
+    }
     const nextName = "Untitled Scene";
     const nextCode = "from manim import *\n\n\nclass NewScene(Scene):\n    def construct(self):\n        self.wait(1)\n";
     setProjectId(createProjectId());
     setProjectName(nextName);
     setCode(nextCode);
+    setActiveProjectFile(null);
     setSavedRevision({ name: nextName, code: nextCode });
     setActiveView("editor");
     setSaveState("saving");
@@ -315,8 +358,40 @@ export function App() {
     setProjectId(project.id);
     setProjectName(project.name);
     setCode(project.code);
+    setActiveProjectFile(null);
     setSavedRevision({ name: project.name, code: project.code });
     setActiveView("editor");
+  };
+
+  const handleLoadServerProject = async (project: Project) => {
+    if (isDirty) saveWorkspace();
+    try {
+      const file = await getProjectFile(project.id, project.main_file);
+      setProjectId(project.id);
+      setProjectName(project.name);
+      setCode(file.content);
+      setSavedRevision({ name: project.name, code: file.content });
+      setProjectFiles(await listProjectFiles(project.id));
+      setProjectAssets(await listProjectAssets(project.id));
+      setActiveProjectFile(project.main_file);
+      setActiveView("editor");
+      setSaveState("saved");
+    } catch (err) {
+      setSaveState("error");
+      if (err instanceof ApiError && err.status === 401) handleUnauthorized();
+    }
+  };
+
+  const handleAssetUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !serverProjects.some((project) => project.id === projectId)) return;
+    try {
+      const asset = await uploadProjectAsset(projectId, file);
+      setProjectAssets((items) => [asset, ...items.filter((item) => item.id !== asset.id)]);
+    } catch (err) {
+      if (err instanceof ApiError) window.alert(err.message);
+    }
   };
 
   const [status, setStatus] = useState<UiStatus>("ready");
@@ -407,6 +482,18 @@ export function App() {
     };
   }, [stopPolling]);
 
+  useEffect(() => {
+    if (!user) {
+      setServerProjects([]);
+      setProjectFiles([]);
+      setProjectAssets([]);
+      return;
+    }
+    void listProjects()
+      .then(setServerProjects)
+      .catch(() => setServerProjects([]));
+  }, [user]);
+
   const pollJob = useCallback(
     async (targetJobId: string) => {
       if (!isMountedRef.current) return;
@@ -463,6 +550,14 @@ export function App() {
           return;
         }
 
+        if (job.status === "cancelled") {
+          setStatus("cancelled");
+          setErrorMessage(null);
+          localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+          stopPolling();
+          return;
+        }
+
         setStatus(job.status);
         pollTimerRef.current = window.setTimeout(
           () => void pollJob(targetJobId),
@@ -504,7 +599,11 @@ export function App() {
     }
   }, [user, pollJob]);
 
-  const isRunning = status === "queued" || status === "rendering";
+  const isRunning =
+    status === "queued" ||
+    status === "preparing" ||
+    status === "running" ||
+    status === "rendering";
 
   const handleRun = async () => {
     if (!code.trim()) {
@@ -528,6 +627,10 @@ export function App() {
         code,
         quality,
         output_format: outputFormat,
+        project_id: serverProjects.some((item) => item.id === projectId)
+          ? projectId
+          : undefined,
+        main_file: serverProjects.find((item) => item.id === projectId)?.main_file,
       });
 
       setJobId(created.job_id);
@@ -741,7 +844,26 @@ export function App() {
 
         <div className="sidebar-section-heading">{t.recentProjects}</div>
         <nav className="recent-project-list" aria-label={t.recentProjects}>
-          {recentProjects.length ? (
+          {serverProjects.length ? (
+            serverProjects.map((project) => (
+              <button
+                type="button"
+                key={project.id}
+                className={`sidebar-link recent-project-link ${
+                  project.id === projectId ? "is-current" : ""
+                }`}
+                aria-label={project.name}
+                onClick={() => {
+                  void handleLoadServerProject(project);
+                  setSidebarOpen(false);
+                }}
+                title={project.name}
+              >
+                <Code2 size={16} />
+                <span>{project.name}</span>
+              </button>
+            ))
+          ) : recentProjects.length ? (
             recentProjects.map((project) => (
               <button
                 type="button"
@@ -764,6 +886,61 @@ export function App() {
             <p className="sidebar-empty">{t.noRecentProjects}</p>
           )}
         </nav>
+
+        {serverProjects.some((project) => project.id === projectId) && (
+          <>
+            <div className="sidebar-section-heading">Project Files</div>
+            <nav className="recent-project-list" aria-label="Project files">
+              {projectFiles.map((file) => (
+                <button
+                  type="button"
+                  key={file.path}
+                  className="sidebar-link recent-project-link"
+                  onClick={() => {
+                    void getProjectFile(projectId, file.path).then((result) => {
+                      setCode(result.content);
+                      setSavedRevision({ name: projectName, code: result.content });
+                      setActiveProjectFile(file.path);
+                      setActiveView("editor");
+                    });
+                  }}
+                >
+                  <Code2 size={16} />
+                  <span>{file.path}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="sidebar-section-heading">Assets</div>
+            <button
+              type="button"
+              className="sidebar-action"
+              onClick={() => assetInputRef.current?.click()}
+            >
+              <FilePlus2 size={16} />
+              <span>Upload asset</span>
+            </button>
+            <input
+              ref={assetInputRef}
+              className="visually-hidden"
+              type="file"
+              onChange={(event) => void handleAssetUpload(event)}
+            />
+            <nav className="recent-project-list" aria-label="Project assets">
+              {projectAssets.map((asset) => (
+                <button
+                  type="button"
+                  key={asset.id}
+                  className="sidebar-link recent-project-link"
+                  title={asset.relative_path}
+                  onClick={() => void navigator.clipboard?.writeText(asset.relative_path)}
+                >
+                  <FolderOpen size={16} />
+                  <span>{asset.name}</span>
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
 
         <div className="sidebar-spacer" />
         <nav className="sidebar-main-nav" aria-label={t.projectNavigation}>

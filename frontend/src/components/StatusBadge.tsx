@@ -28,9 +28,12 @@ export function StatusBadge({
   const statusMeta: Record<UiStatus, { label: string; className: string }> = {
     ready: { label: t.statusReady, className: "status-ready" },
     queued: { label: t.statusQueued, className: "status-queued" },
+    preparing: { label: t.statusRendering, className: "status-rendering" },
+    running: { label: t.statusRendering, className: "status-rendering" },
     rendering: { label: t.statusRendering, className: "status-rendering" },
     completed: { label: t.statusCompleted, className: "status-completed" },
     failed: { label: t.statusFailed, className: "status-failed" },
+    cancelled: { label: t.statusCancelled, className: "status-failed" },
   };
 
   const meta = statusMeta[status];
@@ -41,11 +44,15 @@ export function StatusBadge({
         return <Sparkles size={14} />;
       case "queued":
         return <Clock size={14} />;
+      case "preparing":
+      case "running":
       case "rendering":
         return <Loader2 size={14} className="spin" />;
       case "completed":
         return <CheckCircle2 size={14} />;
       case "failed":
+        return <XCircle size={14} />;
+      case "cancelled":
         return <XCircle size={14} />;
     }
   };
@@ -53,7 +60,7 @@ export function StatusBadge({
   let extra = "";
   if (status === "queued" && queuePosition && queuePosition > 0) {
     extra = ` (#${queuePosition})`;
-  } else if (status === "rendering") {
+  } else if (status === "rendering" || status === "preparing" || status === "running") {
     extra = ` • ${progressPercent}%${
       elapsedSeconds !== null && elapsedSeconds !== undefined
         ? ` • ${elapsedSeconds.toFixed(1)}s`

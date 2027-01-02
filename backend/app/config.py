@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Manim Studio API"
     temp_root: Path = Path("/tmp/manim_studio_jobs")
+    data_root: Path = Path("./manim_studio_data")
 
     # Execution & queue limits
     render_timeout_seconds: int = 3600  # 1 hour default for complex 3D scenes

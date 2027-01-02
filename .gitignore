@@ -13,3 +13,5 @@ frontend/.env
 # OS / Misc
 .DS_Store
 *.mp4
+backend/test-data/
+backend/manim_studio_data/

@@ -56,9 +56,12 @@ export function ConsolePanel({
   const statusText = {
     ready: t.statusReady,
     queued: t.statusQueued,
+    preparing: t.statusRendering,
+    running: t.statusRendering,
     rendering: t.statusRendering,
     completed: t.statusCompleted,
     failed: t.statusFailed,
+    cancelled: t.statusCancelled,
   }[status];
 
   return (

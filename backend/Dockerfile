@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    MANIM_STUDIO_DATA_ROOT=/app/manim_studio_data
 
 # System dependencies for Manim Community Edition, FFmpeg, Cairo/Pango, and Minimal LaTeX
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -32,10 +33,12 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY app ./app
 
-RUN mkdir -p /tmp/manim_studio_jobs && chown -R appuser:appuser /app /tmp/manim_studio_jobs
+RUN mkdir -p /tmp/manim_studio_jobs /app/manim_studio_data && chown -R appuser:appuser /app /tmp/manim_studio_jobs
 
 USER appuser
 
 EXPOSE 8000
+
+VOLUME ["/app/manim_studio_data"]
 
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

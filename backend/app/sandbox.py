@@ -102,7 +102,7 @@ def find_rendered_mp4(media_dir: Path) -> Optional[Path]:
 async def run_manim_sandbox(
     *,
     job_dir: Path,
-    code: str,
+    source_file: Path,
     scene_name: str,
     quality: QualityPreset,
     settings: Settings,
@@ -111,11 +111,11 @@ async def run_manim_sandbox(
     cancel_event: asyncio.Event,
 ) -> Path:
     """Execute Manim in an isolated subprocess and return the final output.mp4 path."""
-    scene_file = job_dir / "scene.py"
     media_dir = job_dir / "media"
     output_file = job_dir / "output.mp4"
-
-    scene_file.write_text(code, encoding="utf-8")
+    scene_file = source_file.resolve()
+    if not scene_file.is_file():
+        raise FileNotFoundError(f"Source file '{source_file.name}' was not found.")
     media_dir.mkdir(parents=True, exist_ok=True)
 
     quality_flag = QUALITY_FLAG_MAP[quality]

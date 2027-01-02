@@ -9,6 +9,11 @@ import type {
   RenderCreateResponse,
   RenderRequest,
 } from "../types/render";
+import type {
+  Project,
+  ProjectAsset,
+  ProjectFile,
+} from "../types/project";
 
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:8000";
@@ -205,4 +210,135 @@ export async function fetchAuthenticatedVideoBlob(
     throw new ApiError(`Video file unavailable (HTTP ${res.status})`, res.status);
   }
   return res.blob();
+}
+
+export async function listProjects(): Promise<Project[]> {
+  return requestJson<Project[]>("/api/projects", { method: "GET" });
+}
+
+export async function createProject(
+  name: string,
+  description = ""
+): Promise<Project> {
+  return requestJson<Project>("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({ name, description }),
+  });
+}
+
+export async function updateProject(
+  projectId: string,
+  payload: { name?: string; description?: string; main_file?: string }
+): Promise<Project> {
+  return requestJson<Project>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  await requestJson<{ status: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function listProjectFiles(
+  projectId: string
+): Promise<ProjectFile[]> {
+  return requestJson<ProjectFile[]>(
+    `/api/projects/${encodeURIComponent(projectId)}/files`,
+    { method: "GET" }
+  );
+}
+
+export async function getProjectFile(
+  projectId: string,
+  path: string
+): Promise<{ path: string; content: string; is_main: boolean }> {
+  return requestJson(
+    `/api/projects/${encodeURIComponent(projectId)}/files/content?path=${encodeURIComponent(path)}`,
+    { method: "GET" }
+  );
+}
+
+export async function writeProjectFile(
+  projectId: string,
+  path: string,
+  content: string
+): Promise<ProjectFile> {
+  return requestJson<ProjectFile>(
+    `/api/projects/${encodeURIComponent(projectId)}/files`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ path, content }),
+    }
+  );
+}
+
+export async function deleteProjectFile(
+  projectId: string,
+  path: string
+): Promise<void> {
+  await requestJson<{ status: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(path)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function listProjectAssets(
+  projectId: string
+): Promise<ProjectAsset[]> {
+  return requestJson<ProjectAsset[]>(
+    `/api/projects/${encodeURIComponent(projectId)}/assets`,
+    { method: "GET" }
+  );
+}
+
+export async function uploadProjectAsset(
+  projectId: string,
+  file: File,
+  folder = "other"
+): Promise<ProjectAsset> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(
+    `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/assets?folder=${encodeURIComponent(folder)}`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: buildAuthHeaders(),
+      body: form,
+    }
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      typeof data === "object" && data !== null && "detail" in data
+        ? String((data as { detail: unknown }).detail)
+        : `Asset upload failed (HTTP ${response.status})`;
+    throw new ApiError(detail, response.status, false);
+  }
+  return data as ProjectAsset;
+}
+
+export async function deleteProjectAsset(
+  projectId: string,
+  path: string
+): Promise<void> {
+  await requestJson<{ status: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/assets?path=${encodeURIComponent(path)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function listRenderHistory(
+  projectId?: string
+): Promise<JobStatusResponse[]> {
+  const suffix = projectId
+    ? `?project_id=${encodeURIComponent(projectId)}`
+    : "";
+  return requestJson<JobStatusResponse[]>(`/api/render/history${suffix}`, {
+    method: "GET",
+  });
 }

@@ -55,7 +55,24 @@ def _get_ephemeral_secret() -> str:
 
 
 def _signing_key(settings: Settings) -> str:
-    return settings.auth_secret_key.strip() or _get_ephemeral_secret()
+    configured = settings.auth_secret_key.strip()
+    if configured:
+        return configured
+    settings.data_root.mkdir(parents=True, exist_ok=True)
+    secret_path = settings.data_root / "auth_secret.key"
+    try:
+        secret = secret_path.read_text(encoding="utf-8").strip()
+        if secret:
+            return secret
+    except FileNotFoundError:
+        pass
+    secret = secrets.token_urlsafe(48)
+    secret_path.write_text(secret, encoding="utf-8")
+    try:
+        secret_path.chmod(0o600)
+    except OSError:
+        pass
+    return secret
 
 
 def verify_google_credential(credential: str, client_id: str) -> dict:
